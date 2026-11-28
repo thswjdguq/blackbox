@@ -194,7 +194,7 @@ public class AgentRunner {
         try {
             // 모델이 코드 블록 표시나 앞뒤 말을 붙여도 객체만 읽는다
             root = ModelJson.read(json, answer);
-        } catch (JacksonException | IndexOutOfBoundsException e) {
+        } catch (JacksonException | IllegalArgumentException e) {
             return new Answer("", List.of(), Map.of(), List.of("답이 JSON 객체 하나가 아니다"), List.of());
         }
         List<String> problems = new ArrayList<>();

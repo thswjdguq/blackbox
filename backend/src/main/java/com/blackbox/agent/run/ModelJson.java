@@ -8,21 +8,43 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 /**
- * 모델의 답에서 JSON 객체 하나를 읽는다. 앞뒤 말이나 코드 블록 표시는 첫 "{"와 마지막 "}" 밖이라 버린다.
+ * 모델의 답에서 JSON 객체 하나를 읽는다. 첫 "{"부터 따옴표 안을 건너뛰며 괄호 깊이를 세어, 루트 객체가 닫히면 그 뒤의 말과
+ * 코드 블록 표시는 버린다. 루트가 닫히지 않았으면 남은 글을 모두 남긴다. 마지막 "}"에서 먼저 자르면 끝에서 괄호가 빠진 답의
+ * 뒤쪽 카드를 잃기 때문이다(#243 손정협님 리뷰).
  * 그대로 읽히지 않으면 괄호의 짝만 맞춰 한 번 더 읽는다. Gemini가 카드 객체를 닫는 "}"를 빼고 목록의 "]"를 먼저 쓴 일이 있었다(A-83).
  * 따옴표 안의 글은 건드리지 않는다. 짝을 맞춘 결과도 카드 종류의 검증을 그대로 지나므로, 모양이 틀린 내용이 저장되지는 않는다
  */
 final class ModelJson {
     private ModelJson() {}
 
-    /** 읽을 수 없으면 JacksonException(또는 "{"가 없으면 IndexOutOfBoundsException)을 던진다 */
+    /** 읽을 수 없으면 JacksonException을, "{"가 없으면 IllegalArgumentException을 던진다 */
     static JsonNode read(ObjectMapper json, String answer) {
-        String body = answer.substring(answer.indexOf('{'), answer.lastIndexOf('}') + 1);
+        int start = answer.indexOf('{');
+        if (start < 0) throw new IllegalArgumentException("답에 JSON 객체가 없다");
+        int end = rootEnd(answer, start);
+        String body = end < 0 ? answer.substring(start) : answer.substring(start, end + 1);
         try {
             return json.readTree(body);
         } catch (JacksonException e) {
             return json.readTree(balance(body));
         }
+    }
+
+    /** start의 "{"가 닫히는 자리. 따옴표 안의 괄호는 세지 않는다. 끝까지 닫히지 않으면 -1 */
+    static int rootEnd(String s, int start) {
+        int depth = 0;
+        boolean inString = false, escaped = false;
+        for (int i = start; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (c == '\\') escaped = true;
+                else if (c == '"') inString = false;
+            } else if (c == '"') inString = true;
+            else if (c == '{' || c == '[') depth++;
+            else if ((c == '}' || c == ']') && --depth == 0) return i;
+        }
+        return -1;
     }
 
     /**
