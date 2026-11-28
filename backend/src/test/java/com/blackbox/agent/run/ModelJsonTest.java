@@ -36,8 +36,24 @@ class ModelJsonTest {
         assertEquals("a", ModelJson.read(json, "```json\n" + valid + "\n```").path("text").asString());
     }
 
+    /** #243 손정협님 리뷰의 경계. 마지막 "}"에서 먼저 자르지 않으므로 끝에서 괄호가 빠진 답의 뒤쪽 내용을 잃지 않는다 */
+    @Test void readKeepsTheTailWhenTheRootOrTheLastCardIsNotClosed() {
+        assertEquals("완료", ModelJson.read(json, "{\"text\":\"완료\",\"proposals\":[]").path("text").asString(), "루트의 }만 없다");
+
+        var two = ModelJson.read(json, "{\"text\":\"완료\",\"proposals\":[{\"kind\":\"FIRST\"},{\"kind\":\"SECOND\",\"content\":{\"title\":\"둘째\"");
+        assertEquals(2, two.path("proposals").size(), "마지막 카드의 괄호가 빠져도 두 카드가 남는다");
+        assertEquals("둘째", two.at("/proposals/1/content/title").asString());
+    }
+
+    @Test void readStopsAtTheClosedRootSoTrailingTextWithBracesIsIgnored() {
+        var root = ModelJson.read(json, "```json\n{\"text\":\"표 {가} 있다\",\"proposals\":[]}\n```\n참고: 괄호 } 와 ] 는 무시한다");
+        assertEquals("표 {가} 있다", root.path("text").asString(), "따옴표 안의 괄호는 세지 않는다");
+        assertEquals(0, root.path("proposals").size());
+        assertEquals(-1, ModelJson.rootEnd("{\"a\":\"}\"", 0), "따옴표 안의 }로 루트가 닫히지 않는다");
+    }
+
     @Test void whatCannotBeRepairedStillFails() {
         assertThrows(JacksonException.class, () -> ModelJson.read(json, "{\"text\": \"a\" \"b\"}"));
-        assertThrows(IndexOutOfBoundsException.class, () -> ModelJson.read(json, "JSON이 아닌 답"));
+        assertThrows(IllegalArgumentException.class, () -> ModelJson.read(json, "JSON이 아닌 답"));
     }
 }
