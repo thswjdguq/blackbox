@@ -7,6 +7,7 @@ import ProjectNav from "@/components/project/ProjectNav";
 import Sidebar from "@/components/Sidebar";
 import BeginnerGuide from "@/components/BeginnerGuide";
 import MemberSection from "./MemberSection";
+import ArchiveSection from "./ArchiveSection";
 import api from "@/lib/api";
 import {
   UserCircle,
@@ -294,6 +295,7 @@ export default function ProjectSettingsPage() {
             </button>
           </Section>
 
+          <ArchiveSection projectId={projectId} />
         </div>
       </main>
     </div>
