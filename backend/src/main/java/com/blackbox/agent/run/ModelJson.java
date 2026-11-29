@@ -1,5 +1,7 @@
 package com.blackbox.agent.run;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -15,6 +17,8 @@ import java.util.Deque;
  * 따옴표 안의 글은 건드리지 않는다. 짝을 맞춘 결과도 카드 종류의 검증을 그대로 지나므로, 모양이 틀린 내용이 저장되지는 않는다
  */
 final class ModelJson {
+    private static final Logger log = LoggerFactory.getLogger(ModelJson.class);
+
     private ModelJson() {}
 
     /** 읽을 수 없으면 JacksonException을, "{"가 없으면 IllegalArgumentException을 던진다 */
@@ -26,7 +30,10 @@ final class ModelJson {
         try {
             return json.readTree(body);
         } catch (JacksonException e) {
-            return json.readTree(balance(body));
+            JsonNode repaired = json.readTree(balance(body));
+            // 실제 모델 검사에서 짝 맞춤이 쓰였는지 알 수 있게 남긴다. 답의 내용은 프로젝트 기록이라 남기지 않는다
+            log.info("모델 응답의 괄호 짝을 맞춰 다시 읽음");
+            return repaired;
         }
     }
 
