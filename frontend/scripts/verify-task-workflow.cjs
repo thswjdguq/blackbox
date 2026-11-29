@@ -4,6 +4,8 @@ function load(file, mocks) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   new Function('require', 'module', 'exports', code)(n => mocks[n] ?? require(n), m, m.exports); return m.exports.default;
 }
+// 업무 창이 쓰는 얼굴 이름 규칙은 실제 모듈을 그대로 쓴다
+const avatarModule = (() => { const m = { exports: {} }; new Function('require', 'module', 'exports', ts.transpileModule(fs.readFileSync('src/lib/avatarName.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(require, m, m.exports); return m.exports; })();
 function nodes(t) { return !t || typeof t !== 'object' ? [] : Array.isArray(t) ? t.flatMap(nodes) : [t, ...nodes(t.props?.children)]; }
 function harness(file, props, mocks) {
   let state = [], cursor = 0, effects = [], tree;
@@ -41,7 +43,7 @@ async function main() {
   let closed = 0;
   const modal = harness('src/components/kanban/TaskModal.tsx', { mode: 'edit', task, members: [], onClose: () => closed++, onCreate() {}, onUpdate() {}, onDelete() {} }, {
     '@/types/task': { KANBAN_COLUMNS: [] }, '@/components/SmartDateInput': 'DateInput', '@/lib/apiError': {},
-    './TaskResources': 'Resources', './TaskCompletionPanel': 'Completion', './TaskSteps': 'Steps', './TaskDiscussion': 'Discussion', '@/lib/due': {}, '@/hooks/useUnsavedGuard': { useUnsavedGuard() {} },
+    './TaskResources': 'Resources', './TaskCompletionPanel': 'Completion', './TaskSteps': 'Steps', './TaskDiscussion': 'Discussion', '@/lib/due': {}, '@/hooks/useUnsavedGuard': { useUnsavedGuard() {} }, '@/lib/avatarName': avatarModule,
   });
   modal.render();
   assert.ok(modal.find(n => n.type === 'nav' && n.props['aria-label'] === '업무 안에서 바로 이동'));
@@ -54,7 +56,7 @@ async function main() {
   let created;
   const simple = harness('src/components/kanban/TaskModal.tsx', { mode: 'create', task: null, members: [], onClose() {}, onCreate: async value => { created = value; }, onUpdate() {}, onDelete() {} }, {
     '@/types/task': { KANBAN_COLUMNS: [] }, '@/components/SmartDateInput': 'DateInput', '@/lib/apiError': {},
-    './TaskResources': 'Resources', './TaskCompletionPanel': 'Completion', './TaskSteps': 'Steps', './TaskDiscussion': 'Discussion', '@/lib/due': {}, '@/hooks/useUnsavedGuard': { useUnsavedGuard() {} },
+    './TaskResources': 'Resources', './TaskCompletionPanel': 'Completion', './TaskSteps': 'Steps', './TaskDiscussion': 'Discussion', '@/lib/due': {}, '@/hooks/useUnsavedGuard': { useUnsavedGuard() {} }, '@/lib/avatarName': avatarModule,
   });
   simple.render();
   const advanced = simple.find(n => n.type === 'details'); assert.ok(advanced); assert.ok(!advanced.props.open);
