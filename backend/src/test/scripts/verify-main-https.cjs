@@ -204,7 +204,7 @@ async function main() {
   try {
     if (process.argv.includes('--persistence')) await persisted(); else await main();
     const result = { status: 'passed', phase: process.argv.includes('--persistence') ? 'persistence' : 'core',
-      baseCommit: '7abb6ba40083caf3bea6be50fa0cf64e445a9906', httpRequests, checks, fixture,
+      httpRequests, checks, fixture,
       notVerified: ['browser interaction', 'real Gmail delivery', 'paid AI', 'concurrent request races'] };
     fs.writeFileSync(resultPath, JSON.stringify(coreResult ? { ...coreResult, persistence: result } : result, null, 2));
     console.log(JSON.stringify({ status: result.status, phase: result.phase, httpRequests, checksPassed: checks.length }));
