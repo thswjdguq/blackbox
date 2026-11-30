@@ -41,6 +41,7 @@
 | K-30 / A+B | AI 호출 인터페이스(A) / PM 브리핑 API(B) | C AI 화면 |
 | K-31 / A | `/briefs` 과제 안내문 공간, `/deliverables/{id}/briefs` 연결, 요구사항 찾기 실행 | C 안내문·제출물·제안 카드 화면, B 진척(K-13) |
 | K-40 / B(초안 A) | `/scores`의 항목 목록(`items`)과 검토 활동 횟수, 경보용 활동 기록 | C 기여도·홈·업무 보드, A PDF·AI 점수 도구 |
+| K-41 / B(SMTP·주소 인증·DB A) | Gmail SMTP 이메일 알림: 업무 결과 확인 요청·검토 요청 메일, 발송 대기와 발송 직전 재확인, 수신 허용 목록, GET/PUT `/api/notifications/email-settings`, POST `/api/auth/email-verification/request`·`/confirm` | C 프로필 수신 설정·주소 확인 화면 |
 | K-42 / B(DB·설정 A) | 담당 업무 마감·우선순위 알림: 알림 종류 `TASK_DUE_TOMORROW`·`TASK_DUE_TODAY`·`TASK_OVERDUE`(앱·메일)와 `TASK_PRIORITY_HIGH`·`TASK_PRIORITY_URGENT`(앱), 이메일 설정의 `taskRemindersEnabled`·`taskReminderConsentRequired`·`acceptTaskReminders`, 기본 꺼짐 `TASK_REMINDERS_ENABLED` | C 알림 목록·프로필 수신 동의 |
 | K-59 / A | AI 문서 초안: 실행 `DRAFT_OUTLINE`·`DRAFT_DOCUMENT`, 카드 `DOCUMENT_OUTLINE`·`DOCUMENT_DRAFT`(채택 시 .docx 파일 금고 저장과 검토 회차), 읽기 도구 `list_meetings` | B 회의 조회, C 제출물 상세·카드 화면 |
 | K-60 / A | `/archive`, `/unarchive` 프로젝트 보관과 보관 중 읽기 전용(409 `PROJECT_ARCHIVED`), 프로젝트 응답의 `archivedAt`·`archivedNotice` | B 회의·스케줄러·이메일 발송, C 대시보드·프로젝트 화면 |
