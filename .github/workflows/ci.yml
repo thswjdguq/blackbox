@@ -143,6 +143,16 @@ jobs:
         working-directory: frontend
         run: npm run type-check
 
+      # 서버 없이 도는 화면 검사(scripts/verify-*). 서버가 필요한 검사는 run-verify.cjs가 이름으로 뺀다
+      - name: 화면 검사
+        working-directory: frontend
+        run: npm run verify
+
+      # 오류만 실패로 친다. 경고는 남아 있어도 통과한다
+      - name: 린트
+        working-directory: frontend
+        run: npm run lint
+
       - name: 빌드
         working-directory: frontend
         run: npm run build
