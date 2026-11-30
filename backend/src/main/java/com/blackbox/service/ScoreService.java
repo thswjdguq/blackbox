@@ -56,6 +56,7 @@ public class ScoreService {
     public void recalculateAll() {
         List<Project> projects = projectRepository.findAll();
         for (Project p : projects) {
+            if (p.isArchived()) continue;
             try {
                 recalculate(p);
             } catch (Exception e) {
@@ -84,6 +85,8 @@ public class ScoreService {
 
     @Transactional
     public List<ScoreResponse> recalculate(Project project) {
+        // 정기 실행 외 커밋 후 비동기 진입도 보관 뒤에는 점수·경보를 저장하지 않는다(K-60).
+        if (project.isArchived()) return List.of();
         // 조회에서만 숨기지 않고 계산과 저장도 현재 팀장·팀원으로 한정한다. 옛 관찰자 기록은 삭제하지 않는다.
         List<ProjectMember> members = projectMemberRepository.findByProject(project).stream()
                 .filter(ProjectAccessChecker::canContribute).toList();
