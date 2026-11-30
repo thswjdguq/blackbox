@@ -45,6 +45,30 @@ class ScoreSnapshotHttpTest {
 
     private record Team(Project project, User leader, User worker, User reviewer, User idle, User observer, User outsider) {}
 
+    @Test void archivingPreservesStoredScoresAndBlocksManualRecalculation() throws Exception {
+        Team t = team();
+        recalculate(t);
+        JsonNode before = readScores(t, t.leader());
+        org.mockito.Mockito.clearInvocations(alerts);
+        var archived = mvc.perform(post("/api/projects/" + t.project().getId() + "/archive")
+                .header("Authorization", token(t.leader()))).andReturn().getResponse();
+        assertEquals(200, archived.getStatus());
+        assertTrue(service.recalculate(t.project().getId()).isEmpty(), "내부 비동기 진입도 보관을 재확인한다");
+        em.flush(); em.clear();
+        JsonNode after = readScores(t, t.leader());
+        var expectedByUser = new java.util.HashMap<String, JsonNode>();
+        var actualByUser = new java.util.HashMap<String, JsonNode>();
+        before.forEach(r -> expectedByUser.put(r.path("userId").asString(), r));
+        after.forEach(r -> actualByUser.put(r.path("userId").asString(), r));
+        assertEquals(before.size(), after.size());
+        assertEquals(expectedByUser, actualByUser, "동점자의 순서와 무관하게 기존 점수·문구·계산 시각을 보존한다");
+        org.mockito.Mockito.verifyNoInteractions(alerts);
+        var refused = mvc.perform(post(path(t) + "/recalculate").header("Authorization", token(t.leader())))
+                .andReturn().getResponse();
+        assertEquals(409, refused.getStatus());
+        assertEquals("PROJECT_ARCHIVED", json.readTree(refused.getContentAsByteArray()).path("code").asString());
+    }
+
     @Test void oldRowsKeepNullMetadataAndExistingReadWriteBoundaries() throws Exception {
         Team t = team();
         ContributionScore old = new ContributionScore(); old.setProject(t.project()); old.setUser(t.worker());
