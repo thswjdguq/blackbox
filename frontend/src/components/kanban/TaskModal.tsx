@@ -349,8 +349,8 @@ export default function TaskModal({
                     }`}
                   >
                     <div
-                      style={{ background: `hsl(${hue} 55% 45%)` }}
-                      className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold text-white"
+                      style={{ "--avatar-hue": hue } as React.CSSProperties}
+                      className="avatar-soft w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold"
                     >
                       {avatarName(m.name)}
                     </div>
