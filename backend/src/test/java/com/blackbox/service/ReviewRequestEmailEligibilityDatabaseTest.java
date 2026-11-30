@@ -123,6 +123,20 @@ class ReviewRequestEmailEligibilityDatabaseTest {
         assertTrue(eligibility.currentRecipient(snapshot(t,t.uploader())).isPresent());
     }
 
+    @Test void archivedProjectsHaveNoRecipientAndUnarchivingRestoresCurrentEligibility() {
+        Team t=team(true); var request=snapshot(t,t.recipient());
+        assertTrue(eligibility.currentRecipient(request).isPresent());
+        tx(() -> {
+            Project p=em.find(Project.class,t.project());
+            p.setArchivedAt(OffsetDateTime.now()); p.setArchivedBy(t.actor());
+        });
+        assertTrue(eligibility.currentRecipient(request).isEmpty());
+        tx(() -> {
+            Project p=em.find(Project.class,t.project()); p.setArchivedAt(null); p.setArchivedBy(null);
+        });
+        assertTrue(eligibility.currentRecipient(request).isPresent());
+    }
+
     private Team team(boolean withFile) {
         Team t=new TransactionTemplate(transactions).execute(tx -> {
             User actor=person("합성 요청자"), uploader=person("합성 업로더"), recipient=person("합성 확인자");
