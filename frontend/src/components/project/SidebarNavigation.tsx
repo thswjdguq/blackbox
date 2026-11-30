@@ -31,7 +31,7 @@ export default function SidebarNavigation({ projectId, onNavigate }: { projectId
       aria-current={active ? "page" : undefined}
       className={`flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-colors ${active ? "bg-bb-primary/10 text-bb-primary font-semibold" : "text-bb-text2 hover:text-bb-text hover:bg-bb-surface2"}`}>
       <Icon size={17} /><span>{item.label}</span>
-      {item.key === "feedback" && !inboxError && waiting > 0 && <span aria-label={`처리할 요청 ${waiting}건`} className="ml-auto rounded-full bg-bb-primary text-white px-2 py-0.5 text-xs">{waiting}</span>}
+      {item.key === "feedback" && !inboxError && waiting > 0 && <span aria-label={`처리할 요청 ${waiting}건`} className="ml-auto rounded-full bg-red-600 text-white px-2 py-0.5 text-xs font-semibold">{waiting}</span>}
     </Link>;
   };
   const navRef = useRef<HTMLElement>(null);

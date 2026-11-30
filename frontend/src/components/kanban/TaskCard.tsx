@@ -50,8 +50,8 @@ function Avatar({ name }: { name: string }) {
   return (
     <div
       title={name}
-      style={{ background: `hsl(${hue} 55% 45%)` }}
-      className="w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold text-white ring-2 ring-bb-surface -ml-1 first:ml-0"
+      style={{ "--avatar-hue": hue } as React.CSSProperties}
+      className="avatar-soft w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold ring-2 ring-bb-surface -ml-1 first:ml-0"
     >
       {initials}
     </div>

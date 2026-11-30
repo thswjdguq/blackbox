@@ -62,8 +62,8 @@ function Inbox({ projectId }: { projectId: string }) {
     {!entry?.page && !entry?.error && <p role="status" className="mt-8 text-sm text-bb-text2">알림을 불러오는 중…</p>}
     {entry?.page && <div className="mt-5 space-y-3">
       {!entry.page.items.length && <p className="rounded-xl border border-bb-border p-8 text-center text-sm text-bb-text2">아직 받은 알림이 없습니다.</p>}
-      {entry.page.items.map(item => <article key={item.id} className={`rounded-xl border p-4 ${item.readAt ? "border-bb-border bg-bb-surface" : "border-bb-primary/30 bg-bb-primary/5"}`}>
-        <div className="flex flex-wrap justify-between gap-2 text-xs text-bb-text2"><span>{item.readAt ? "읽음" : "읽지 않음"}</span><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString("ko-KR")}</time></div>
+      {entry.page.items.map(item => <article key={item.id} className={`rounded-xl border p-4 ${item.readAt ? "border-bb-border bg-bb-surface" : "border-bb-primary/60 border-l-4 border-l-bb-primary bg-bb-primary/10"}`}>
+        <div className="flex flex-wrap justify-between gap-2 text-xs text-bb-text2"><span className={item.readAt ? "" : "font-semibold text-bb-primary"}>{item.readAt ? "읽음" : "읽지 않음"}</span><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString("ko-KR")}</time></div>
         {/* 문장은 서버가 만든 message 그대로. 화면이 종류 이름으로 문장을 만들지 않는다(K-41 5장). 필수 칸이 빠진 응답은 새로고침 안내만 */}
         <h2 className="mt-2 break-words font-semibold text-sm">{notificationBroken(item) ? BROKEN_NOTICE : item.message}</h2>
         {item.fileName && <p className="mt-2 break-all text-sm">{item.fileName} · 버전 {item.fileVersion}</p>}
