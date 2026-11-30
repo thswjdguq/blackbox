@@ -75,6 +75,8 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_RECIPIENT_ALLOWLIST: ${MAIL_RECIPIENT_ALLOWLIST:-}
+      # 담당 업무 마감·우선순위 알림(K-42). 기본은 꺼짐
+      TASK_REMINDERS_ENABLED: ${TASK_REMINDERS_ENABLED:-false}
     volumes:
       - uploads:/data/uploads
     networks:
