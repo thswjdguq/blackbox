@@ -130,3 +130,7 @@ html:not(.dark) .hover\:bg-indigo-700:hover { background-color: #1f6fc5; }
 .minutes-document th, .minutes-document td { border: 1px solid rgb(var(--bb-border)); padding: .5em; min-width: 60px; }
 .minutes-document th { background: rgb(var(--bb-surface2)); font-weight: 600; }
 .minutes-document pre { background: rgb(var(--bb-surface2)); padding: 1em; overflow-x: auto; border-radius: 6px; }
+
+/* 이름 동그라미: 중요도가 낮아 옅은 바탕에 진한 글자로 둔다. 사람마다 다른 색(--avatar-hue)은 그대로 */
+.avatar-soft { background: hsl(var(--avatar-hue, 220) 60% 90%); color: hsl(var(--avatar-hue, 220) 45% 30%); }
+.dark .avatar-soft { background: hsl(var(--avatar-hue, 220) 30% 24%); color: hsl(var(--avatar-hue, 220) 60% 82%); }
