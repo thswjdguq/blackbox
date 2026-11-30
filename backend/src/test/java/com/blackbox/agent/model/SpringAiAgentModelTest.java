@@ -95,6 +95,21 @@ class SpringAiAgentModelTest {
         }
     }
 
+    @Test void aNonEmptyAnswerCutByTheOutputLimitAlsoFails() {
+        // 잘린 JSON도 괄호 짝을 맞추면 읽혀 끝이 빠진 카드가 저장될 수 있다(#251). 내용이 있어도 실패로 끝낸다
+        ChatModel cut = prompt -> new ChatResponse(List.of(new Generation(new AssistantMessage("{\"text\":\"초안\",\"proposals\":[{\"kind\""),
+                ChatGenerationMetadata.builder().finishReason("max_tokens").build())));
+        AgentModelException e = assertThrows(AgentModelException.class,
+                () -> new SpringAiAgentModel(Optional.of(cut)).generate("지시", "자료", List.of()));
+        assertEquals("모델의 답이 출력 상한에 걸려 잘렸습니다", e.getMessage());
+        // Gemini처럼 결과가 조각으로 나뉘면 마지막 조각에만 상한 종료가 붙을 수 있다
+        ChatModel split = prompt -> new ChatResponse(List.of(
+                new Generation(new AssistantMessage("{\"text\":"), ChatGenerationMetadata.builder().finishReason("STOP").build()),
+                new Generation(new AssistantMessage("\"초안"), ChatGenerationMetadata.builder().finishReason("MAX_TOKENS").build())));
+        assertEquals("모델의 답이 출력 상한에 걸려 잘렸습니다", assertThrows(AgentModelException.class,
+                () -> new SpringAiAgentModel(Optional.of(split)).generate("지시", "자료", List.of())).getMessage());
+    }
+
     /**
      * Gemini는 글 조각마다 결과(Generation)를 하나씩 만든다. 첫 결과만 읽으면 긴 응답이 STOP으로 끝났는데도 중간에서 끊겼다(A-80).
      * 결과를 순서대로 이어 붙이고, 추론 조각과 도구 호출 자리(빈 글)는 넣지 않는다
