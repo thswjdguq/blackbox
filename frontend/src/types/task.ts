@@ -74,18 +74,19 @@ export interface KanbanColumn {
   countColor: string;  // Tailwind text color for count badge
 }
 
-export const KANBAN_COLUMNS: KanbanColumn[] = [
-  { id: "TODO",        label: "To Do",       accent: "bg-slate-500",  countColor: "text-slate-400" },
-  { id: "IN_PROGRESS", label: "In Progress", accent: "bg-indigo-500", countColor: "text-indigo-400" },
-  { id: "DONE",        label: "Done",        accent: "bg-teal-400",   countColor: "text-teal-400" },
-];
-
 /** 화면 표시 이름. 업무 카드·업무 창·보드 필터·목록이 같은 말을 쓴다 */
 export const TASK_STATUS_TEXT: Record<TaskStatus, string> = {
   TODO: "할 일",
   IN_PROGRESS: "진행 중",
   DONE: "완료",
 };
+
+/** 칸반 열. 이름은 TASK_STATUS_TEXT를 그대로 써서 통계·카드·목록과 같은 말로 보인다 */
+export const KANBAN_COLUMNS: KanbanColumn[] = [
+  { id: "TODO",        label: TASK_STATUS_TEXT.TODO,        accent: "bg-slate-700 dark:bg-slate-300", countColor: "text-slate-800 dark:text-slate-200" },
+  { id: "IN_PROGRESS", label: TASK_STATUS_TEXT.IN_PROGRESS, accent: "bg-indigo-500", countColor: "text-indigo-600 dark:text-indigo-400" },
+  { id: "DONE",        label: TASK_STATUS_TEXT.DONE,        accent: "bg-teal-400",   countColor: "text-teal-700 dark:text-teal-400" },
+];
 
 export const PRIORITY_TEXT: Record<TaskPriority, string> = {
   LOW: "낮음",
