@@ -63,7 +63,8 @@ interface AgentState {
   setOpen(open: boolean): void;
   setTab(tab: "assistant" | "proposals"): void;
   loadProposals(projectId: string, filter: ProposalFilter): Promise<void>;
-  loadDeliverables(projectId: string): Promise<void>;
+  /** force: 받아 둔 목록에 없는 요구사항이 보이면 다시 부른다(목록을 받은 뒤 더해진 것) */
+  loadDeliverables(projectId: string, force?: boolean): Promise<void>;
   /** 수정·채택·거절의 응답으로 받은 카드를 넣는다. 화면은 카드 내용을 따로 들고 있지 않는다(2장 9번) */
   putProposal(p: Proposal): void;
   bumpRecords(): void;
@@ -123,8 +124,8 @@ export const useAgentStore = create<AgentState>((set, get) => ({
     }
   },
 
-  loadDeliverables: async (projectId) => {
-    if (get().deliverables[projectId]) return;
+  loadDeliverables: async (projectId, force = false) => {
+    if (!force && get().deliverables[projectId]) return;
     const gen = sessionGeneration();
     try {
       const { data } = await getDeliverables(projectId);

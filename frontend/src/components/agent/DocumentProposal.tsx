@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/api";
@@ -15,48 +15,68 @@ export type DocumentProposal = Extract<Proposal, { kind: "DOCUMENT_OUTLINE" | "D
 export const isDocumentProposal = (p: Proposal): p is DocumentProposal => p.kind === "DOCUMENT_OUTLINE" || p.kind === "DOCUMENT_DRAFT";
 
 const SECTIONS_MAX = 6, TITLE_MAX = 255, SECTION_TITLE_MAX = 100, NOTE_MAX = 500, BODY_MAX = 1200;
-/** 서버가 세는 "[작성 필요: …]"와 같은 모양(콜론 앞 공백, 전각 콜론 포함). 화면은 눈에 띄게 표시만 하고 개수는 서버 값을 쓴다 */
-const NEEDS = /\[작성 필요\s*[:：][^\]]*\]/g;
+/** 서버 DocxWriter.MISSING과 같은 모양(콜론 앞 공백·전각 콜론, 줄을 넘지 않음). 화면은 눈에 띄게 표시만 하고 개수는 서버 값을 쓴다 */
+const NEEDS = /\[작성 필요\s*[:：][^\]\n]*\]/g;
 
 // 근거의 업무·회의 제목. 같은 프로젝트를 여러 카드가 보면 한 번만 부른다
 type Titles = { tasks: Record<string, string>; meetings: Record<string, string> };
-const titleCache = new Map<string, Promise<Titles>>();
+const titleCache = new Map<string, { at: number; forced: boolean; titles: Promise<Titles> }>();
 onSessionReset(() => titleCache.clear());
-function loadTitles(projectId: string): Promise<Titles> {
-  let p = titleCache.get(projectId);
-  if (!p) {
-    p = Promise.all([
-      api.get<{ id: string; title: string }[] | { content: { id: string; title: string }[] }>(`/projects/${projectId}/tasks`).then(({ data }) => (Array.isArray(data) ? data : data.content)),
-      api.get<{ id: string; title: string }[]>(`/projects/${projectId}/meetings`).then(({ data }) => data),
-    ]).then(([tasks, meetings]) => ({
-      tasks: Object.fromEntries(tasks.map((t) => [t.id, t.title])),
-      meetings: Object.fromEntries(meetings.map((m) => [m.id, m.title])),
-    }));
-    p.catch(() => titleCache.delete(projectId));
-    titleCache.set(projectId, p);
-  }
-  return p;
+/**
+ * force: 받아 둔 목록에 없는 id가 있을 때(카드를 본 뒤 만든 업무·회의). 처음 목록을 받은 직후라도 다시 부른다.
+ * 여러 카드가 정말 없는 id로 동시에 부르면 3초 안의 다시 부르기 한 번을 함께 쓴다
+ */
+function loadTitles(projectId: string, force = false): Promise<Titles> {
+  const hit = titleCache.get(projectId);
+  if (hit && (!force || (hit.forced && Date.now() - hit.at < 3000))) return hit.titles;
+  const titles = Promise.all([
+    api.get<{ id: string; title: string }[] | { content: { id: string; title: string }[] }>(`/projects/${projectId}/tasks`).then(({ data }) => (Array.isArray(data) ? data : data.content)),
+    api.get<{ id: string; title: string }[]>(`/projects/${projectId}/meetings`).then(({ data }) => data),
+  ]).then(([tasks, meetings]) => ({
+    tasks: Object.fromEntries(tasks.map((t) => [t.id, t.title])),
+    meetings: Object.fromEntries(meetings.map((m) => [m.id, m.title])),
+  }));
+  const entry = { at: Date.now(), forced: force, titles };
+  titles.catch(() => { if (titleCache.get(projectId) === entry) titleCache.delete(projectId); });
+  titleCache.set(projectId, entry);
+  return titles;
 }
-function useTitles(projectId: string, enabled: boolean) {
-  const [titles, setTitles] = useState<{ projectId: string; titles: Titles } | null>(null);
+/** 근거 id들의 제목. 받아 둔 목록에 없는 id가 있으면 한 번 다시 부른다. 부르기 전에는 null */
+function useTitles(projectId: string, taskIds: string[], meetingIds: string[]) {
+  const key = `${projectId}#${taskIds.join(",")}|${meetingIds.join(",")}`;
+  const [loaded, setLoaded] = useState<{ key: string; titles: Titles } | null>(null);
   useEffect(() => {
-    if (!enabled) return;
+    const [t, m] = key.split("#")[1].split("|").map((s) => (s ? s.split(",") : []));
+    if (!t.length && !m.length) return;
     let alive = true;
     const gen = sessionGeneration();
-    loadTitles(projectId).then((t) => { if (alive && gen === sessionGeneration()) setTitles({ projectId, titles: t }); }).catch(() => {});
+    (async () => {
+      let titles = await loadTitles(projectId);
+      if (t.some((id) => !titles.tasks[id]) || m.some((id) => !titles.meetings[id])) titles = await loadTitles(projectId, true);
+      if (alive && gen === sessionGeneration()) setLoaded({ key, titles });
+    })().catch(() => {});
     return () => { alive = false; };
-  }, [projectId, enabled]);
-  return titles?.projectId === projectId ? titles.titles : null;
+  }, [projectId, key]);
+  return loaded?.key === key ? loaded.titles : null;
 }
 
-function useRequirementNames(projectId: string, deliverableId: string) {
+/** 요구사항 이름. 받아 둔 제출물 목록에 없는 id가 있으면(목록을 받은 뒤 더해진 요구사항) 한 번 다시 부른다 */
+function useRequirementNames(projectId: string, deliverableId: string, ids: string[]) {
   const loadDeliverables = useAgentStore((s) => s.loadDeliverables);
   const deliverables = useAgentStore((s) => s.deliverables[projectId]);
   useEffect(() => { loadDeliverables(projectId); }, [projectId, loadDeliverables]);
-  // 목록이 오기 전에는 "…"로 둔다(그 사이 "삭제된 요구사항"으로 보이지 않게)
+  const reqs = deliverables?.find((d) => d.id === deliverableId)?.requirements ?? [];
+  const key = `${projectId}#${ids.join(",")}`;
+  const missing = !!deliverables && ids.some((id) => !reqs.some((r) => r.id === id));
+  const refreshed = useRef(new Set<string>());
+  useEffect(() => {
+    if (!missing || refreshed.current.has(key)) return;
+    refreshed.current.add(key);
+    void loadDeliverables(projectId, true);
+  }, [missing, key, projectId, loadDeliverables]);
+  // 목록이 오기 전에는 "…". 다시 불러도 없으면 지워졌다고 단정하지 않고 찾을 수 없다고만 한다
   if (!deliverables) return () => "…";
-  const reqs = deliverables.find((d) => d.id === deliverableId)?.requirements ?? [];
-  return (id: string) => reqs.find((r) => r.id === id)?.content ?? "삭제된 요구사항";
+  return (id: string) => reqs.find((r) => r.id === id)?.content ?? "찾을 수 없는 요구사항";
 }
 
 /** 본문의 "[작성 필요: …]"를 표시해 보인다 */
@@ -72,17 +92,42 @@ function Marked({ text }: { text: string }) {
   return <>{parts}</>;
 }
 
-/** 본문: 빈 줄로 문단, "- "로 시작하는 줄은 목록(K-59 3장) */
+/**
+ * 본문을 문단과 목록 항목으로 나눈다. 서버 DocxWriter.blocks와 같은 규칙이라 화면과 .docx가 같다(K-59 4장):
+ * 빈 줄이 문단의 경계, "- "로 시작하는 줄은 그 줄 하나가 목록 항목(앞 문단을 끊는다), 내용 없는 "- " 줄은 버린다
+ */
+/** Java의 \R과 같은 줄바꿈: \r\n, \n, \r, \v, \f, U+0085, U+2028, U+2029 */
+const LINE_BREAK = new RegExp("\\r\\n|[\\n\\r\\v\\f" + String.fromCharCode(0x85, 0x2028, 0x2029) + "]");
+export function bodyBlocks(body: string): { item: boolean; text: string }[] {
+  const out: { item: boolean; text: string }[] = [];
+  let current: string[] = [];
+  for (const line of body.split(LINE_BREAK)) {
+    const item = line.startsWith("- ");
+    if (!line.trim() || item) {
+      if (current.length) { out.push({ item: false, text: current.join("\n") }); current = []; }
+      const content = item ? line.slice(2).trim() : "";
+      if (content) out.push({ item: true, text: content });
+      continue;
+    }
+    current.push(line.trim());
+  }
+  if (current.length) out.push({ item: false, text: current.join("\n") });
+  return out;
+}
+
 function Body({ text }: { text: string }) {
+  // 이어진 목록 항목은 한 목록으로 묶는다
+  const groups: ({ item: boolean; text: string } | { item: boolean; text: string }[])[] = [];
+  for (const b of bodyBlocks(text)) {
+    const last = groups.at(-1);
+    if (b.item && Array.isArray(last)) last.push(b);
+    else groups.push(b.item ? [b] : b);
+  }
   return (
     <div className="space-y-2">
-      {text.split(/\n\s*\n/).map((para, i) => {
-        const lines = para.split("\n");
-        if (lines.every((l) => l.startsWith("- "))) {
-          return <ul key={i} className="list-disc space-y-0.5 pl-5">{lines.map((l, j) => <li key={j}><Marked text={l.slice(2)} /></li>)}</ul>;
-        }
-        return <p key={i} className="whitespace-pre-wrap"><Marked text={para} /></p>;
-      })}
+      {groups.map((g, i) => Array.isArray(g)
+        ? <ul key={i} className="list-disc space-y-0.5 pl-5">{g.map((b, j) => <li key={j}><Marked text={b.text} /></li>)}</ul>
+        : <p key={i} className="whitespace-pre-wrap"><Marked text={g.text} /></p>)}
     </div>
   );
 }
@@ -96,8 +141,12 @@ export function documentCounts(p: DocumentProposal, stageTitle: (id: string | nu
 }
 
 export function DocumentProposalBody({ proposal: p, projectId, onNavigate }: { proposal: DocumentProposal; projectId: string; onNavigate: () => void }) {
-  const requirement = useRequirementNames(projectId, p.content.deliverableId);
-  const titles = useTitles(projectId, p.kind === "DOCUMENT_DRAFT");
+  const draftSources = p.kind === "DOCUMENT_DRAFT" ? p.content.sections.map((s) => s.sources) : [];
+  const requirementIds = p.kind === "DOCUMENT_OUTLINE"
+    ? [...p.content.sections.flatMap((s) => s.requirementIds), ...(p.content.uncoveredRequirementIds ?? [])]
+    : draftSources.flatMap((s) => s.requirementIds);
+  const requirement = useRequirementNames(projectId, p.content.deliverableId, requirementIds);
+  const titles = useTitles(projectId, draftSources.flatMap((s) => s.taskIds), draftSources.flatMap((s) => s.meetingIds));
   const base = `/projects/${projectId}`;
 
   if (p.kind === "DOCUMENT_OUTLINE") {
@@ -140,8 +189,8 @@ export function DocumentProposalBody({ proposal: p, projectId, onNavigate }: { p
             <div className="mt-1"><Body text={s.body} /></div>
             <p className="mt-2 text-bb-text2">
               근거{count === 0 && " 없음"}
-              {src.taskIds.map((id) => <Link key={id} href={`${base}/board?task=${id}`} onClick={onNavigate} className="ml-2 text-bb-primary underline">업무 「{titles ? titles.tasks[id] ?? "삭제된 업무" : "…"}」</Link>)}
-              {src.meetingIds.map((id) => <Link key={id} href={`${base}/meetings/${id}`} onClick={onNavigate} className="ml-2 text-bb-primary underline">회의 「{titles ? titles.meetings[id] ?? "삭제된 회의" : "…"}」</Link>)}
+              {src.taskIds.map((id) => <Link key={id} href={`${base}/board?task=${id}`} onClick={onNavigate} className="ml-2 text-bb-primary underline">업무 「{titles ? titles.tasks[id] ?? "찾을 수 없는 업무" : "…"}」</Link>)}
+              {src.meetingIds.map((id) => <Link key={id} href={`${base}/meetings/${id}`} onClick={onNavigate} className="ml-2 text-bb-primary underline">회의 「{titles ? titles.meetings[id] ?? "찾을 수 없는 회의" : "…"}」</Link>)}
               {src.requirementIds.map((id) => <span key={id} className="ml-2">요구사항 「{requirement(id)}」</span>)}
             </p>
           </section>

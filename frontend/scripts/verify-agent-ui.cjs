@@ -61,6 +61,21 @@ async function main(){
   const draft={...p,kind:'DOCUMENT_DRAFT',content:{deliverableId:task,outlineProposalId:'outline',title:'보고서',missingCount:2,sections:[{title:'결과',body:['수치는 [작성 필요: 결과 수치]이다.','','- 항목 하나','- 항목 둘'].join(String.fromCharCode(10)),sources:{taskIds:[],meetingIds:[],requirementIds:[]}}]}};
   html=renderComponent('@/components/agent/ProposalCard',{projectId:project,proposal:draft,status:{...status,canDecide:true},defaultOpen:true,onNavigate:()=>{}},before);
   assert.ok(html.includes('작성 필요 2곳'));assert.ok(html.includes('data-testid="needs-mark"'));assert.ok(html.includes('<li>항목 하나</li>'));assert.ok(html.includes('채택 — .docx로 저장하고 검토 요청'));
+  // 본문 규칙은 서버 DocxWriter.blocks와 같다: 빈 줄 없이 설명 아래 이어진 "- " 줄도 목록, 내용 없는 "- "는 버림, 줄을 넘는 [작성 필요]는 표시하지 않음(서버 MISSING도 세지 않음)
+  const NL=String.fromCharCode(10);
+  const {bodyBlocks}=loader({'@/lib/store/agentStore':{useAgentStore:()=>undefined}})('@/components/agent/DocumentProposal');
+  assert.deepEqual(bodyBlocks(['설명 바로 아래','- 첫 항목','- 둘째 항목','- ','','다음 문단',' 이어지는 줄'].join(NL)),
+    [{item:false,text:'설명 바로 아래'},{item:true,text:'첫 항목'},{item:true,text:'둘째 항목'},{item:false,text:['다음 문단','이어지는 줄'].join(NL)}]);
+  const mixed2={...draft,content:{...draft.content,sections:[{...draft.content.sections[0],body:['설명 바로 아래','- 첫 항목','- 둘째 항목','- ','[작성 필요: 줄을','넘김]'].join(NL)}]}};
+  html=renderComponent('@/components/agent/ProposalCard',{projectId:project,proposal:mixed2,status:{...status,canDecide:true},defaultOpen:true,onNavigate:()=>{}},before);
+  assert.equal((html.match(/<li>/g)||[]).length,2,'설명 아래 목록 2개, 내용 없는 "- "는 없음');assert.ok(html.includes('<p class="whitespace-pre-wrap">설명 바로 아래</p>'));
+  assert.ok(!html.includes('data-testid="needs-mark"'),'줄을 넘는 [작성 필요]는 표시하지 않음');
+  // 채택된 목차: 초안 쓰기를 쓸 수 없으면 안내 문장도 보이지 않음
+  const accepted={...p,kind:'DOCUMENT_OUTLINE',status:'ACCEPTED',decision:{result:'ACCEPTED',decidedBy:{userId:task,name:'메시'},decidedAt:'2026-10-13T00:00:00Z'},results:{deliverableId:null,requirementIds:[],taskIds:[],fileId:null,reviewRoundId:null},content:{deliverableId:task,title:'보고서',sections:[{title:'배경',requirementIds:[],note:null}],uncoveredRequirementIds:[]}};
+  html=renderComponent('@/components/agent/ProposalCard',{projectId:project,proposal:accepted,status,defaultOpen:true,onNavigate:()=>{}},before);
+  assert.ok(!html.includes('이 목차로 장마다 초안을 씁니다'),'초안 쓰기가 허용되지 않으면 안내도 없음');
+  html=renderComponent('@/components/agent/ProposalCard',{projectId:project,proposal:accepted,status:{...status,skills:[...status.skills,{skill:'DRAFT_DOCUMENT',label:'문서 초안 쓰기',allowed:true}]},defaultOpen:true,onNavigate:()=>{}},{...before,status:{[project]:{...status,skills:[...status.skills,{skill:'DRAFT_DOCUMENT',label:'문서 초안 쓰기',allowed:true}]}}});
+  assert.ok(html.includes('이 목차로 장마다 초안을 씁니다')&&html.includes('문서 초안 쓰기'),'허용되면 안내와 버튼');
   const outline={...p,kind:'DOCUMENT_OUTLINE',content:{deliverableId:task,title:'보고서',sections:[{title:'배경',requirementIds:[],note:'메모'}],uncoveredRequirementIds:['req']}};
   html=renderComponent('@/components/agent/ProposalCard',{projectId:project,proposal:outline,status:{...status,canDecide:true},defaultOpen:true,onNavigate:()=>{}},before);
   assert.ok(html.includes('어느 장에도 걸리지 않은 필수 요구사항 1'));assert.ok(html.includes('채택 — 이 목차로 정하기'));assert.ok(!html.includes('삭제된 요구사항'),'요구사항 목록 전에는 삭제됐다고 보이지 않음');

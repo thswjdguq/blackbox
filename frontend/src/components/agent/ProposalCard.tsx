@@ -368,7 +368,8 @@ export default function ProposalCard({
               </div>
               {p.results?.assessmentCleared && <p className="text-xs text-amber-600 dark:text-amber-400" data-testid="assessment-cleared">요구사항 문구가 바뀌어 충족 확인이 풀렸습니다. 다시 확인해 주세요.</p>}
               {planOrTasks && <p className="text-xs text-bb-text2">담당자는 업무 보드에서 정하세요.</p>}
-              {p.kind === "DOCUMENT_OUTLINE" && (
+              {/* 버튼을 쓸 수 있을 때만 안내와 함께 보인다(AI를 쓸 수 없거나 허용되지 않으면 문장만 남지 않게) */}
+              {p.kind === "DOCUMENT_OUTLINE" && status.available && status.skills.some((s) => s.skill === "DRAFT_DOCUMENT" && s.allowed) && (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-bb-text2">
                   이 목차로 장마다 초안을 씁니다.
                   <AgentButton projectId={projectId} skill="DRAFT_DOCUMENT" input={{ outlineProposalId: p.id }} titleExtra={p.content.title} />
