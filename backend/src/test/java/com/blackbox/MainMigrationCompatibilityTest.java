@@ -155,4 +155,41 @@ class MainMigrationCompatibilityTest {
             execute(c, "UPDATE projects SET archived_at=NULL, archived_by=NULL");
         }
     }
+
+    /** V42(K-42 5장): 마감 세 종류만 발신자 없이 저장되고, 메일은 마감 세 종류만 업무 대상으로 예약된다. 기존 알림은 그대로 읽힌다 */
+    @Test void taskReminderNotificationTypes() throws Exception {
+        flyway("41").migrate();
+        String actor = "11111111-1111-4111-8111-111111111111", recipient = "11111111-1111-4111-8111-222222222222",
+                project = "22222222-2222-4222-8222-222222222222", task = "33333333-3333-4333-8333-333333333333",
+                deliverable = "44444444-4444-4444-8444-444444444444", review = "55555555-5555-4555-8555-555555555555";
+        String notification = "INSERT INTO user_notifications(project_id,recipient_id,actor_id,actor_name,type,event_key,task_id,task_title,created_at) VALUES ('"
+                + project + "','" + recipient + "',%s,'%s','%s','%s','" + task + "','자료 정리',now())";
+        try (var c = connection()) {
+            execute(c, "INSERT INTO users(id,email,name,password_hash) VALUES ('" + actor + "','actor@example.invalid','요청자','dummy'),('" + recipient + "','recipient@example.invalid','담당자','dummy')");
+            execute(c, "INSERT INTO projects(id,name,created_by) VALUES ('" + project + "','마감 알림','" + actor + "')");
+            execute(c, notification.formatted("'" + actor + "'", "요청자", "TASK_ASSIGNED", "assigned:" + task));
+        }
+        assertEquals(1, flyway("42").migrate().migrationsExecuted);   // V43이 생겨도 V42까지만 올려 본다
+        try (var c = connection()) {
+            assertEquals("TASK_ASSIGNED|요청자", scalar(c, "SELECT type||'|'||actor_name FROM user_notifications"), "기존 알림은 그대로");
+            // 마감 세 종류는 발신자 없이 저장된다. 우선순위와 기존 사람 행동 알림은 발신자가 있어야 한다
+            for (String type : List.of("TASK_DUE_TOMORROW", "TASK_DUE_TODAY", "TASK_OVERDUE"))
+                execute(c, notification.formatted("NULL", "Team Blackbox", type, type + ":" + task + ":2026-12-02"));
+            execute(c, notification.formatted("'" + actor + "'", "요청자", "TASK_PRIORITY_URGENT", "TASK_PRIORITY_URGENT:CHANGE:" + task + ":1"));
+            for (String type : List.of("TASK_PRIORITY_HIGH", "TASK_ASSIGNED"))
+                assertEquals("23514", assertThrows(SQLException.class,
+                        () -> execute(c, notification.formatted("NULL", "Team Blackbox", type, "null-actor:" + type))).getSQLState(), type);
+
+            String outbox = "INSERT INTO notification_email_outbox(project_id,recipient_id,actor_id,actor_name,event_type,event_key,task_id,deliverable_id,review_id,target_title,available_at,created_at,updated_at) VALUES ('"
+                    + project + "','" + recipient + "',%s,'%s','%s','%s',%s,'대상',now(),now(),now())";
+            String taskIds = "'" + task + "',NULL,NULL", reviewIds = "NULL,'" + deliverable + "','" + review + "'";
+            for (String type : List.of("TASK_DUE_TOMORROW", "TASK_DUE_TODAY", "TASK_OVERDUE"))
+                execute(c, outbox.formatted("NULL", "Team Blackbox", type, type + ":" + task + ":2026-12-02", taskIds));
+            // 우선순위 알림은 앱 전용이라 메일 종류가 아니다. 마감 메일은 업무 대상만, 사람 행동 메일은 발신자가 있어야 한다
+            assertEquals("23514", assertThrows(SQLException.class, () -> execute(c, outbox.formatted("'" + actor + "'", "요청자", "TASK_PRIORITY_HIGH", "priority", taskIds))).getSQLState());
+            assertEquals("23514", assertThrows(SQLException.class, () -> execute(c, outbox.formatted("NULL", "Team Blackbox", "TASK_OVERDUE", "review-shape", reviewIds))).getSQLState());
+            assertEquals("23514", assertThrows(SQLException.class, () -> execute(c, outbox.formatted("NULL", "Team Blackbox", "TASK_COMPLETION_REQUESTED", "no-actor", taskIds))).getSQLState());
+            assertEquals("3", scalar(c, "SELECT count(*) FROM notification_email_outbox WHERE actor_id IS NULL"));
+        }
+    }
 }
