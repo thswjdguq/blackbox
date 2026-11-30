@@ -39,6 +39,8 @@ public class DiscordReminderScheduler {
 
         List<Meeting> upcoming = meetingRepository.findUpcomingUnnotified(from, to);
         for (Meeting meeting : upcoming) {
+            // 보내지도, 알림 완료로 기록하지도 않아 해제 후 다음 실행에서 다시 판정한다(K-60).
+            if (meeting.getProject().isArchived()) continue;
             try {
                 discordService.notifyMeetingReminder(meeting, meeting.getProject(), frontendBaseUrl);
                 meeting.setDiscordNotified(true);

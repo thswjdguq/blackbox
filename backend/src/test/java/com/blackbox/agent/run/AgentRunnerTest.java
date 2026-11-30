@@ -3,6 +3,7 @@ package com.blackbox.agent.run;
 import com.blackbox.agent.*;
 import com.blackbox.agent.model.AgentModel;
 import com.blackbox.agent.model.AgentModelException;
+import com.blackbox.agent.proposal.DocumentOutlineKind;
 import com.blackbox.agent.proposal.ProposalService;
 import com.blackbox.agent.skill.*;
 import com.blackbox.agent.tool.AgentTool;
@@ -188,6 +189,17 @@ class AgentRunnerTest {
         assertTrue(materials.get(1).contains("proposals[0].content.deliverable.title"), "어디가 틀렸는지 알려 준다: " + materials.get(1));
     }
 
+    /** 카드 객체를 닫는 "}"가 빠진 답은 괄호 짝만 맞춰 읽고, 모델에 다시 묻지 않는다(A-83). 내용은 그대로 검증을 지난다 */
+    @Test void anAnswerMissingOneClosingBraceIsReadWithoutAskingAgain() throws Exception {
+        assertTrue(PLAN.endsWith("\"tasks\": []}}]}"));
+        answers.add(PLAN.substring(0, PLAN.length() - "}]}".length()) + "]}");
+
+        Recorder events = run(member, PlanFromBriefSkill.NAME, "{\"briefText\":\"안내문\"}");
+
+        assertEquals("done 2", events.seen.get(events.seen.size() - 1));
+        assertEquals(1, guides.size(), "다시 묻지 않는다");
+    }
+
     @Test void aModelFailureEndsTheRunWithAFixedSentence() throws Exception {
         doThrow(new AgentModelException(AgentModelException.Reason.FAILED, "모델 호출에 실패했습니다", new IllegalStateException("429 quota")))
                 .when(model).generate(any(), any(), any());
@@ -235,6 +247,50 @@ class AgentRunnerTest {
         Recorder refused = run(member, BreakDownTasksSkill.NAME, "{\"deliverableId\":\"" + report.getId() + "\"}");
         assertTrue(refused.seen.get(refused.seen.size() - 1).startsWith("error"));
         assertEquals(1, proposals.findByProjectOrderByCreatedAtDesc(project, Limit.of(10)).size());
+    }
+
+    /** 목차 카드(K-59 3장). 제출물은 모델이 쓴 값이 아니라 고른 제출물이고, 어느 장에도 없는 필수 요구사항을 서버가 표시한다 */
+    @Test void anOutlineCardIsTiedToTheChosenDeliverableAndShowsUncoveredRequirements() throws Exception {
+        DeliverableRequirement cover = data.requirement(report, "표지를 붙인다", false), design = data.requirement(report, "설계를 적는다", true);
+        answers.add("""
+                {"text": "설계 자료가 부족합니다.", "proposals": [{"kind": "DOCUMENT_OUTLINE", "title": "중간 보고서 목차", "rationale": "요구사항에 맞췄습니다",
+                  "content": {"deliverableId": "%s", "title": "중간 보고서", "sections": [
+                    {"title": "문제 정의", "requirementIds": ["%s"], "note": "업무 기록 있음"}, {"title": "표지", "requirementIds": ["%s"]}]}}]}"""
+                .formatted(foreign.getId(), requirement.getId(), cover.getId()));
+        Recorder events = run(member, DraftOutlineSkill.NAME, "{\"deliverableId\":\"" + report.getId() + "\"}");
+        assertEquals("done 1", events.seen.get(events.seen.size() - 1));
+        assertEquals(4, toolCounts.get(0), "제출물·업무·회의·프로젝트 조회");
+        assertTrue(materials.get(0).contains(report.getId().toString()) && materials.get(0).contains("중간 보고서"));
+
+        JsonNode content = proposals.findByProjectOrderByCreatedAtDesc(project, Limit.of(1)).get(0).getContent();
+        assertEquals(report.getId().toString(), content.path("deliverableId").asString());
+        assertEquals(List.of(design.getId().toString()), content.path("uncoveredRequirementIds").valueStream().map(JsonNode::asString).toList(),
+                "선택 요구사항은 걸리지 않아도 표시하지 않는다");
+    }
+
+    /** 초안 카드(K-59 3장). 제출물과 목차는 서버가 채우고, 확인할 수 없는 근거는 빼고 개수를 글 끝에 알린다 */
+    @Test void aDraftFollowsTheAcceptedOutlineAndDropsUnknownSources() throws Exception {
+        AgentProposal outline = data.card(project, member, DocumentOutlineKind.NAME, "목차", """
+                {"deliverableId": "%s", "title": "중간 보고서", "sections": [{"title": "문제 정의", "requirementIds": ["%s"], "note": "업무 기록 있음"}]}"""
+                .formatted(report.getId(), requirement.getId()));
+        decisions.accept(project.getId(), member, outline.getId());
+        answers.add("""
+                {"text": "설문 결과가 기록에 없습니다.", "proposals": [{"kind": "DOCUMENT_DRAFT", "title": "중간 보고서 초안", "rationale": "업무 기록으로 썼습니다",
+                  "content": {"deliverableId": "%s", "outlineProposalId": "%s", "title": "중간 보고서", "sections": [{"title": "문제 정의",
+                    "body": "기록이 흩어진다. [작성 필요: 설문 결과]", "sources": {"taskIds": ["abc"], "meetingIds": [], "requirementIds": ["%s", "%3$s", "%s"]}}]}}]}"""
+                .formatted(foreign.getId(), UUID.randomUUID(), requirement.getId(), foreignRequirement.getId()));
+
+        Recorder events = run(member, DraftDocumentSkill.NAME, "{\"outlineProposalId\":\"" + outline.getId() + "\"}");
+        assertEquals("done 1", events.seen.get(events.seen.size() - 1));
+        assertTrue(events.seen.contains("text 설문 결과가 기록에 없습니다.\n\n근거를 확인할 수 없어 2건은 뺐습니다"), "겹친 id는 세지 않는다: " + events.seen);
+        assertTrue(materials.get(0).contains("1. 문제 정의") && materials.get(0).contains(requirement.getId().toString()), "채택한 목차와 다룰 요구사항을 자료로 준다");
+
+        JsonNode content = proposals.findByProjectOrderByCreatedAtDesc(project, Limit.of(1)).get(0).getContent();
+        assertEquals(report.getId().toString(), content.path("deliverableId").asString());
+        assertEquals(outline.getId().toString(), content.path("outlineProposalId").asString());
+        assertEquals(List.of(requirement.getId().toString()), content.at("/sections/0/sources/requirementIds").valueStream().map(JsonNode::asString).toList());
+        assertEquals(0, content.at("/sections/0/sources/taskIds").size());
+        assertEquals(1, content.path("missingCount").asInt());
     }
 
     @Test void whatIsWrongBeforeTheRunStartsIsAnHttpError() {
