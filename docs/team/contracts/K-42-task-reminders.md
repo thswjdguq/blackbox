@@ -84,8 +84,8 @@ K-41의 기존 주소 인증·수신 동의·허용 목록·기동 설정과 동
 
 1. `user_notifications.type` 허용 목록에 위 다섯 종류 추가.
 2. `user_notifications.actor_id`는 위 마감 세 종류에서만 null 허용. 사람 행동 알림에는 non-null을 유지하는 CHECK로 기존 의미 보존.
-3. `email_deliveries.event_type`에는 위 마감 세 종류만 추가. actor_id도 해당 종류에만 null 허용. 우선순위는 이메일 유형에 추가하지 않음.
-4. 기존 `(event_key, recipient_id)`, FK·인덱스·이미 저장한 자료는 보존. 새 테이블/기한 중복 컬럼은 필요하지 않음.
+3. 실제 메일 대기 테이블 `notification_email_outbox.event_type`에는 위 마감 세 종류만 추가. actor_id도 해당 종류에만 null 허용. 우선순위는 이메일 유형에 추가하지 않음. 기존 `email_outbox_target_shape`에도 마감 세 종류의 업무 대상(`task_id` 필수, `deliverable_id`/`review_id` 없음)을 추가한다.
+4. 기존 `(event_key, recipient_id)`, FK·인덱스·이미 저장한 자료와 사람 행동의 본인 제외 제약은 보존. 자동 알림의 null actor를 허용하면서 다른 종류도 null이 되는 것을 막는 별도 CHECK가 필요하다. 새 테이블/기한 중복 컬럼은 필요하지 않음.
 
 B는 `UserNotification` 매핑·INSERT, 알림 발행·문장, 큐/자격/worker, 업무 생성·수정·담당자 변경 호출과 검사를 맡는다. A는 SQL과 실행 설정 연결을 맡는다.
 
