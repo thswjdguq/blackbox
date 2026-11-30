@@ -20,6 +20,6 @@ export default function NotificationLink({ projectId, onNavigate, compact=false 
     aria-label="개인 알림" title="피드백·업무 개인 알림"
     className={`flex items-center ${compact?"gap-1 p-1.5":"gap-3 px-3 py-3"} rounded-lg text-sm ${active ? "bg-bb-primary/10 text-bb-primary font-semibold" : "text-bb-text2 hover:bg-bb-surface2"}`}>
     <Bell size={17} /><span className={compact?"sr-only":""}>알림</span>
-    {entry?.countError ? <span aria-label="알림 조회 실패" className="ml-auto text-amber-600">!</span> : !!entry?.count && <span aria-label={`읽지 않은 알림 ${entry.count}건`} className="ml-auto rounded-full bg-bb-primary px-2 py-0.5 text-xs text-white">{entry.count > 99 ? "99+" : entry.count}</span>}
+    {entry?.countError ? <span aria-label="알림 조회 실패" className="ml-auto text-amber-600">!</span> : !!entry?.count && <span aria-label={`읽지 않은 알림 ${entry.count}건`} className="ml-auto rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">{entry.count > 99 ? "99+" : entry.count}</span>}
   </Link>;
 }
