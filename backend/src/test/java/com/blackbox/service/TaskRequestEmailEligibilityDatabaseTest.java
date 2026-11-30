@@ -134,6 +134,20 @@ class TaskRequestEmailEligibilityDatabaseTest {
         assertTrue(eligibility.currentRecipient(request).isEmpty());
     }
 
+    @Test void archivedProjectsHaveNoRecipientAndUnarchivingRestoresCurrentEligibility() {
+        Team t=team(); UserNotification request=snapshot(t,t.recipient());
+        assertTrue(eligibility.currentRecipient(request).isPresent());
+        tx(() -> {
+            Project p=em.find(Project.class,t.project());
+            p.setArchivedAt(OffsetDateTime.now()); p.setArchivedBy(t.actor());
+        });
+        assertTrue(eligibility.currentRecipient(request).isEmpty());
+        tx(() -> {
+            Project p=em.find(Project.class,t.project()); p.setArchivedAt(null); p.setArchivedBy(null);
+        });
+        assertTrue(eligibility.currentRecipient(request).isPresent());
+    }
+
     private Team team() {
         Team t=new TransactionTemplate(transactions).execute(status -> {
             User actor=person("합성 요청자"), assignee=person("합성 담당자"), recipient=person("합성 확인자"), outsider=person("합성 외부인");
