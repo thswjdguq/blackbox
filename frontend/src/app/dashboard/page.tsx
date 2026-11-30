@@ -14,6 +14,7 @@ import {
   AlertCircle,
   RefreshCw,
   Search,
+  ChevronRight,
 } from "lucide-react";
 import Sidebar from "@/components/Sidebar";
 import MyTasks from "@/components/dashboard/MyTasks";
@@ -35,6 +36,8 @@ interface Project {
   memberCount: number;
   myRole: string | null;
   createdAt: string | null;
+  /** K-60. 보관한 시각, 보관되지 않았으면 null */
+  archivedAt?: string | null;
 }
 
 export default function DashboardPage() {
@@ -150,7 +153,11 @@ export default function DashboardPage() {
     setCode("");
   };
 
-  const shown = projects.filter(p => (p.name + " " + (p.courseName ?? "")).toLowerCase().includes(query.trim().toLowerCase()));
+  // 보관된 프로젝트는 아래 "보관됨"으로 나누고, 내 업무·확인할 결과에서도 뺀다(할 수 있는 일이 없다, K-60 7장)
+  const matches = (p: Project) => (p.name + " " + (p.courseName ?? "")).toLowerCase().includes(query.trim().toLowerCase());
+  const activeProjects = projects.filter(p => !p.archivedAt);
+  const shown = activeProjects.filter(matches);
+  const shownArchived = projects.filter(p => p.archivedAt).filter(matches);
 
   return (
     <div className="min-h-screen bg-bb-bg">
@@ -182,10 +189,10 @@ export default function DashboardPage() {
         </div>
 
         {/* 내가 확인해 줄 결과 요청을 먼저(업무 흐름 개선 3번). 없으면 그리지 않는다 */}
-        {!loading && <ReviewQueue projects={projects} />}
+        {!loading && <ReviewQueue projects={activeProjects} />}
 
         {/* 모든 프로젝트에서 나에게 배정된 업무 (C-50) */}
-        {!loading && <MyTasks projects={projects} />}
+        {!loading && <MyTasks projects={activeProjects} />}
 
         {/* Project Grid */}
         <div className="relative mx-auto mb-5 w-full max-w-md">
@@ -242,7 +249,8 @@ export default function DashboardPage() {
               </button>
             </div>
           </div>
-        ) : (
+        ) : (<>
+          {shown.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {shown.map((project) => (
               <ProjectCard key={project.id} project={project} onDelete={() => setShowDeleteId(project.id)} />
@@ -251,7 +259,28 @@ export default function DashboardPage() {
             {Array.from({ length: emptySlots(shown.length, 3) }, (_, i) => <EmptyProjectSlot key={`lg-${i}`} className="hidden lg:block" />)}
             {Array.from({ length: emptySlots(shown.length, 2) }, (_, i) => <EmptyProjectSlot key={`md-${i}`} className="hidden md:block lg:hidden" />)}
           </div>
-        )}
+          ) : (
+            <p className="rounded-xl border border-bb-border bg-bb-surface px-4 py-8 text-center text-sm text-bb-text2">
+              {activeProjects.length === 0 ? "진행 중인 프로젝트가 없습니다." : "검색과 맞는 프로젝트가 없습니다."}
+            </p>
+          )}
+          {/* 보관된 프로젝트(K-60): 접어 두고, 펼치면 같은 카드로 보인다 */}
+          {shownArchived.length > 0 && (
+            <details data-testid="archived-projects" className="group mt-5 rounded-xl border border-bb-border bg-bb-surface">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-4 text-sm font-medium text-bb-text2 [&::-webkit-details-marker]:hidden">
+                <ChevronRight size={16} aria-hidden="true" className="shrink-0 transition-transform group-open:rotate-90" />
+                보관됨 {shownArchived.length}
+              </summary>
+              <div className="grid grid-cols-1 gap-4 border-t border-bb-border p-4 md:grid-cols-2 lg:grid-cols-3">
+                {shownArchived.map((project) => (
+                  <ProjectCard key={project.id} project={project} onDelete={() => setShowDeleteId(project.id)} />
+                ))}
+                {Array.from({ length: emptySlots(shownArchived.length, 3) }, (_, i) => <EmptyProjectSlot key={`alg-${i}`} className="hidden lg:block" />)}
+                {Array.from({ length: emptySlots(shownArchived.length, 2) }, (_, i) => <EmptyProjectSlot key={`amd-${i}`} className="hidden md:block lg:hidden" />)}
+              </div>
+            </details>
+          )}
+        </>)}
 
       </main>
 
@@ -433,7 +462,9 @@ function ProjectCard({ project, onDelete }: { project: Project; onDelete: () => 
           <FolderKanban size={18} className="text-indigo-500 dark:text-indigo-400" />
         </div>
         <div className="flex items-center gap-2">
-          <span className="bg-green-500/20 text-green-600 dark:text-green-400 px-2 py-0.5 rounded-full text-xs">진행 중</span>
+          {project.archivedAt
+            ? <span className="border border-bb-border bg-bb-surface2 text-bb-text2 px-2 py-0.5 rounded-full text-xs">보관됨</span>
+            : <span className="bg-green-500/20 text-green-600 dark:text-green-400 px-2 py-0.5 rounded-full text-xs">진행 중</span>}
           {project.myRole === "LEADER" && (
             <button
               onClick={(e) => { e.stopPropagation(); onDelete(); }}

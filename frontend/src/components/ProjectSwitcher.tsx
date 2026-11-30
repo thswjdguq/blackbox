@@ -10,6 +10,8 @@ interface ProjectItem {
   id: string;
   name: string;
   courseName: string | null;
+  /** K-60. 보관된 프로젝트면 시각 */
+  archivedAt?: string | null;
 }
 
 /**
@@ -105,6 +107,7 @@ export default function ProjectSwitcher({ currentProjectId, pathname, onNavigate
                       className={`flex items-center gap-2 px-3 py-2 text-sm hover:bg-bb-surface2 ${selected ? "text-bb-primary font-medium" : "text-bb-text"}`}
                     >
                       <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                      {p.archivedAt && <span className="shrink-0 rounded-full border border-bb-border px-1.5 text-xs text-bb-text2">보관됨</span>}
                       {selected && <Check size={14} className="shrink-0" />}
                     </Link>
                   </li>

@@ -8,6 +8,7 @@ import Link from "next/link";
 import ProjectNav from "@/components/project/ProjectNav";
 import Sidebar from "@/components/Sidebar";
 import AgentButton from "@/components/agent/AgentButton";
+import DocumentDraftEntry from "@/components/deliverable/DocumentDraftEntry";
 import AiBadge, { useAiOrigins } from "@/components/agent/AiBadge";
 import { useAgentStore } from "@/lib/store/agentStore";
 import TaskModal from "@/components/kanban/TaskModal";
@@ -630,6 +631,9 @@ export default function DeliverableDetailPage() {
                     </form>
                   )}
                 </section>
+
+                {/* AI 문서 초안(K-59): 목차 → 초안 → 검토 요청 */}
+                <DocumentDraftEntry projectId={projectId} deliverableId={deliverableId} deliverableTitle={deliverable.title} />
 
                 {/* 연결 업무 */}
                 <section className="bg-bb-surface border border-bb-border rounded-xl p-4">
