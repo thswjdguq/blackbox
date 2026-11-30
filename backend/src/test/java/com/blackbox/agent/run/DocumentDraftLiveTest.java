@@ -152,12 +152,13 @@ class DocumentDraftLiveTest {
     }
 
     /**
-     * 기록이 많을 때 초안이 출력 상한(8,192 토큰, A-70)에 걸리지 않는지 본다(K-59 6장). 요구사항마다 끝난 업무를 걸고
-     * 회의록을 도구가 보내는 상한(1000자) 가까이 채워, 모델이 장마다 길게 쓸 근거를 준다. 비용이 들어 BB_LIVE_HEAVY=1일 때만 돈다.
-     * 출력 토큰 수는 "모델 호출 … 출력 n 토큰" 로그로 본다
+     * 기록이 많아 모델이 장마다 길게 쓸 근거가 있을 때도 목차와 초안 카드가 만들어지는지 본다(K-59 6장). 요구사항마다 끝난 업무를 걸고
+     * 회의록을 도구가 보내는 상한(1000자) 가까이 채운다. 비용이 들어 BB_LIVE_HEAVY=1일 때만 돈다.
+     * 카드가 만들어져도 응답이 출력 상한에서 잘리지 않았다는 증거는 아니다(잘린 답이 비어 있지 않으면 그대로 읽힐 수 있다).
+     * 상한에서 끝났는지는 "모델 호출 … 종료=" 로그의 공급자 종료 이유로 본다. 같은 줄의 출력 토큰은 도구 왕복을 합친 호출 합계다
      */
     @Test @EnabledIfEnvironmentVariable(named = "BB_LIVE_HEAVY", matches = "1")
-    void manyRecordsKeepTheDraftUnderTheOutputCap() throws Exception {
+    void manyRecordsStillProduceOutlineAndDraftCards() throws Exception {
         String[] details = {
                 "성능 측정: 동시 사용자 50명에서 업무 목록 조회 p95 180ms, 파일 업로드 10MB 평균 1.2초였다. 병목은 파일 해시 계산이었다.",
                 "사용성 평가: 학생 5명에게 업무 만들기와 검토 요청을 맡겼고 4명이 도움 없이 끝냈다. 검토 탭 위치를 찾기 어렵다는 의견이 2건이었다.",
@@ -181,7 +182,7 @@ class DocumentDraftLiveTest {
         if (outlineRun.cards.isEmpty()) { finish(); return; }
         proposals.accept(project.getId(), member, outlineRun.cards.get(0).getId());
         Run draftRun = run(DraftDocumentSkill.NAME, "{\"outlineProposalId\":\"" + outlineRun.cards.get(0).getId() + "\"}");
-        check("H2 기록이 많아도 초안 실행이 출력 상한에 걸리지 않고 끝나 카드 1장", draftRun.last.equals("done") && draftRun.cards.size() == 1, draftRun.summary());
+        check("H2 기록이 많아도 초안 실행이 끝나 카드 1장", draftRun.last.equals("done") && draftRun.cards.size() == 1, draftRun.summary());
         if (!draftRun.cards.isEmpty()) {
             List<Integer> lengths = draftRun.cards.get(0).getContent().path("sections").valueStream()
                     .map(s -> s.path("body").asString("").length()).toList();
