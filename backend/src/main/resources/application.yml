@@ -131,6 +131,10 @@ app:
     enabled: ${MAIL_ENABLED:false}
     # 받을 수 있는 주소(쉼표로 구분). 비어 있으면 아무에게도 보내지 않는다
     recipient-allowlist: ${MAIL_RECIPIENT_ALLOWLIST:}
+  task-reminders:
+    # 담당 업무 마감·우선순위 알림(K-42). 기본은 꺼짐이며, 꺼져 있으면 마감 확인과 우선순위 알림을 모두 하지 않는다.
+    # 마감 메일은 이 값과 별도로 mail.enabled·허용 목록·주소 인증·수신 동의를 모두 만족해야 간다
+    enabled: ${TASK_REMINDERS_ENABLED:false}
   agent:
     zone: Asia/Seoul        # "오늘"과 "늦음"을 판단하는 시간대
     tool-list-limit: 100    # 도구가 한 번에 돌려주는 목록의 건수. 넘으면 잘렸다고 알린다
