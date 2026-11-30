@@ -4,6 +4,8 @@ const config: Config = {
   darkMode: "class",
   content: [
     "./src/lib/**/*.{ts,tsx}",
+    // 칸반 열 색(KANBAN_COLUMNS)처럼 types에 둔 클래스도 만든다
+    "./src/types/**/*.{ts,tsx}",
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
