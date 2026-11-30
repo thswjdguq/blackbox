@@ -173,7 +173,7 @@ export default function BoardPage() {
 
             {/* Stats */}
             <div className="flex flex-wrap items-center gap-3">
-              <StatPill label="할 일" value={todoCount} accent="bg-slate-500" />
+              <StatPill label="할 일" value={todoCount} accent="bg-slate-700 dark:bg-slate-300" />
               <StatPill label="진행 중" value={inProgressCount} accent="bg-indigo-500" />
               <StatPill label="완료" value={doneCount} accent="bg-teal-400" />
 
@@ -308,8 +308,8 @@ export default function BoardPage() {
                     <div key={m.userId} className="flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2">
                       {/* Avatar */}
                       <div
-                        style={{ background: `hsl(${hue} 55% 45%)` }}
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
+                        style={{ "--avatar-hue": hue } as React.CSSProperties}
+                        className="avatar-soft w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
                       >
                         {avatarName(m.name)}
                       </div>
