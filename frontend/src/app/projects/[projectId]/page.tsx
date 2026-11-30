@@ -64,9 +64,9 @@ function fmtDateTime(iso: string | null) {
 // ── 멤버 아바타 ──────────────────────────────────────────────────────────
 function Avatar({ name, size = 8 }: { name: string; size?: number }) {
   const hue = name.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  const cls = `w-${size} h-${size} rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 ring-2 ring-bb-bg`;
+  const cls = `avatar-soft w-${size} h-${size} rounded-full flex items-center justify-center text-xs font-bold shrink-0 ring-2 ring-bb-bg`;
   return (
-    <div className={cls} style={{ background: `hsl(${hue} 55% 42%)` }}>
+    <div className={cls} style={{ "--avatar-hue": hue } as React.CSSProperties}>
       {avatarName(name)}
     </div>
   );
@@ -95,7 +95,7 @@ function KpiCard({
 // ── 업무 상태 배지 ─────────────────────────────────────────────────────
 function StatusBadge({ status }: { status: Task["status"] }) {
   const cfg = {
-    TODO:        { label: "할 일",  cls: "bg-slate-700 text-slate-400" },
+    TODO:        { label: "할 일",  cls: "bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100" },
     IN_PROGRESS: { label: "진행 중", cls: "bg-indigo-500/20 text-indigo-400" },
     DONE:        { label: "완료",   cls: "bg-teal-500/15 text-teal-400" },
   }[status];
@@ -399,9 +399,9 @@ export default function ProjectHomePage() {
               {/* 상태별 카운트 */}
               <div className="grid grid-cols-3 gap-2 mb-5">
                 {[
-                  { label: "할 일",   count: todoCount,  dot: "bg-slate-500",  text: "text-slate-400" },
-                  { label: "진행 중", count: progCount,  dot: "bg-indigo-500", text: "text-indigo-400" },
-                  { label: "완료",   count: doneCount,  dot: "bg-teal-400",   text: "text-teal-400" },
+                  { label: "할 일",   count: todoCount,  dot: "bg-slate-700 dark:bg-slate-300", text: "text-bb-text" },
+                  { label: "진행 중", count: progCount,  dot: "bg-indigo-500", text: "text-indigo-600 dark:text-indigo-400" },
+                  { label: "완료",   count: doneCount,  dot: "bg-teal-400",   text: "text-teal-600 dark:text-teal-400" },
                 ].map(({ label, count, dot, text }) => (
                   <div key={label} className="bg-bb-bg rounded-xl p-3 text-center">
                     <div className="flex items-center justify-center gap-1.5 mb-1">

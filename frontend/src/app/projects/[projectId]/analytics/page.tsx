@@ -401,8 +401,8 @@ export default function AnalyticsPage() {
                       {/* 팀원 */}
                       <div role="cell" className="flex items-center gap-3 pl-5 py-4 pr-4">
                         <div
-                          style={{ background: `hsl(${hue} 50% 45%)` }}
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
+                          style={{ "--avatar-hue": hue } as React.CSSProperties}
+                          className="avatar-soft w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
                         >
                           {avatarName(s.name)}
                         </div>
@@ -585,8 +585,8 @@ export default function AnalyticsPage() {
                       <div key={member.userId} className="bg-bb-surface border border-bb-border rounded-xl p-4">
                         <div className="flex items-center gap-3 mb-3">
                           <div
-                            style={{ background: `hsl(${hue} 50% 45%)` }}
-                            className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
+                            style={{ "--avatar-hue": hue } as React.CSSProperties}
+                            className="avatar-soft w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
                           >
                             {avatarName(member.name)}
                           </div>

@@ -196,8 +196,8 @@ function ProfileSettingsContent() {
             {/* 아바타 */}
             <div className="flex items-center gap-4 mb-5">
               <div
-                style={{ background: `hsl(${hue} 55% 45%)` }}
-                className="w-16 h-16 rounded-2xl flex items-center justify-center text-xl font-bold text-white shrink-0"
+                style={{ "--avatar-hue": hue } as React.CSSProperties}
+                className="avatar-soft w-16 h-16 rounded-2xl flex items-center justify-center text-xl font-bold shrink-0"
               >
                 {initials}
               </div>
