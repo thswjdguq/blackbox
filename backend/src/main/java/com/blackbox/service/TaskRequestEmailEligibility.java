@@ -51,8 +51,9 @@ public class TaskRequestEmailEligibility {
 
     private Optional<String> readCurrent(UserNotification request) {
         var project=projects.findById(request.getProjectId()).orElse(null);
+        if (project == null || project.isArchived()) return Optional.empty();
         var recipient=users.findById(request.getRecipientId()).orElse(null);
-        if (project == null || recipient == null) return Optional.empty();
+        if (recipient == null) return Optional.empty();
         var member=members.findByProjectAndUser(project, recipient).orElse(null);
         if (!new EmailNotificationPolicy(settings.isEnabled(), settings.getRecipientAllowlist())
                 .permits(project.getId(), request, member)) return Optional.empty();
