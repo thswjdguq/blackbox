@@ -45,7 +45,7 @@ export default function KanbanColumn({
           </span>
         </div>
 
-        {/* 추가 버튼 — To Do 컬럼에만 표시 */}
+        {/* 추가 버튼 — 할 일 열에만 표시 */}
         {canAdd && (
           <button
             onClick={() => onAddTask(column.id)}
@@ -77,7 +77,7 @@ export default function KanbanColumn({
           readOnly ? (
             <div className="flex-1 flex items-center justify-center py-8 text-xs text-bb-text2/70">업무 없음</div>
           ) : isTodo ? (
-            /* To Do만 클릭으로 추가 가능 */
+            /* 할 일 열만 클릭으로 추가 가능 */
             <div
               onClick={() => onAddTask(column.id)}
               className="flex-1 flex flex-col items-center justify-center py-8 text-xs text-bb-text2/70
