@@ -37,7 +37,8 @@ api.interceptors.response.use(
     } else if (error.response?.status === 409 && error.response?.data?.code === "PROJECT_ARCHIVED") {
       // K-60: 보관된 프로젝트에 쓰기를 시도했다. 문장은 각 화면이 서버 detail을 그대로 보이고,
       // 여기서는 그 프로젝트의 상단 안내를 띄우도록 알리기만 한다(archiveStore가 듣는다)
-      const projectId = /^\/?projects\/([^/?#]+)/.exec(original?.url ?? "")?.[1];
+      // 프로젝트 id(UUID)일 때만. 초대 코드 참여(/projects/join)도 409 PROJECT_ARCHIVED지만 다시 읽을 프로젝트가 없다
+      const projectId = /^\/?projects\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(original?.url ?? "")?.[1];
       if (projectId) window.dispatchEvent(new CustomEvent("project-archived", { detail: projectId }));
     }
     return Promise.reject(error);
