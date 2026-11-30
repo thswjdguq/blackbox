@@ -47,11 +47,13 @@ public class SpringAiAgentModel implements AgentModel {
                     .call()
                     .chatResponse();
             logCall(response, started);
+            // 잘린 답은 내용이 있어도 실패로 끝낸다. 실행기가 괄호 짝을 맞춰 읽으면 끝이 빠진 카드가 저장될 수 있다(K-59 6장, #251)
+            if (truncated(response)) {
+                throw new AgentModelException(AgentModelException.Reason.FAILED, "모델의 답이 출력 상한에 걸려 잘렸습니다", null);
+            }
             String text = text(response);
             if (text == null || text.isBlank()) {
-                String message = truncated(finishReason(response))
-                        ? "모델의 답이 출력 상한에 걸려 잘렸습니다" : "모델이 빈 응답을 돌려줬습니다";
-                throw new AgentModelException(AgentModelException.Reason.FAILED, message, null);
+                throw new AgentModelException(AgentModelException.Reason.FAILED, "모델이 빈 응답을 돌려줬습니다", null);
             }
             return text;
         } catch (AgentModelException e) {
@@ -89,9 +91,14 @@ public class SpringAiAgentModel implements AgentModel {
         return response == null || response.getResult() == null ? null : response.getResult().getMetadata().getFinishReason();
     }
 
-    /** 공급자마다 이름이 다르다: OpenAI 호환은 length, Bedrock·Anthropic은 max_tokens, Gemini는 MAX_TOKENS */
-    private static boolean truncated(String finishReason) {
-        return finishReason != null && (finishReason.equalsIgnoreCase("length") || finishReason.equalsIgnoreCase("max_tokens"));
+    /**
+     * 공급자마다 이름이 다르다: OpenAI 호환은 length, Bedrock·Anthropic은 max_tokens, Gemini는 MAX_TOKENS.
+     * Gemini는 글 조각마다 결과를 나누므로(A-80) 결과 하나라도 상한 종료면 잘린 답으로 본다
+     */
+    private static boolean truncated(ChatResponse response) {
+        return response != null && response.getResults() != null && response.getResults().stream()
+                .map(g -> g.getMetadata().getFinishReason())
+                .anyMatch(r -> r != null && (r.equalsIgnoreCase("length") || r.equalsIgnoreCase("max_tokens")));
     }
 
     /** 우리 도구를 Spring AI가 부를 수 있는 모양으로 감싼다. 도구 쪽은 Spring AI를 모른다 */
