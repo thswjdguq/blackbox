@@ -151,6 +151,45 @@ class DocumentDraftLiveTest {
         finish();
     }
 
+    /**
+     * 기록이 많을 때 초안이 출력 상한(8,192 토큰, A-70)에 걸리지 않는지 본다(K-59 6장). 요구사항마다 끝난 업무를 걸고
+     * 회의록을 도구가 보내는 상한(1000자) 가까이 채워, 모델이 장마다 길게 쓸 근거를 준다. 비용이 들어 BB_LIVE_HEAVY=1일 때만 돈다.
+     * 출력 토큰 수는 "모델 호출 … 출력 n 토큰" 로그로 본다
+     */
+    @Test @EnabledIfEnvironmentVariable(named = "BB_LIVE_HEAVY", matches = "1")
+    void manyRecordsKeepTheDraftUnderTheOutputCap() throws Exception {
+        String[] details = {
+                "성능 측정: 동시 사용자 50명에서 업무 목록 조회 p95 180ms, 파일 업로드 10MB 평균 1.2초였다. 병목은 파일 해시 계산이었다.",
+                "사용성 평가: 학생 5명에게 업무 만들기와 검토 요청을 맡겼고 4명이 도움 없이 끝냈다. 검토 탭 위치를 찾기 어렵다는 의견이 2건이었다.",
+                "구현 기능: 업무 보드, 제출물과 요구사항, 검토 회차와 코멘트, 파일 금고와 버전, 기여도 점수, 회의록, AI 도우미를 만들었다.",
+                "비교: 노션은 기록이 자유롭지만 역할과 검토 흐름이 없고, 지라는 학생 팀이 설정하기에 무겁다. 우리는 제출물 중심으로 묶는다.",
+                "한계: 모바일 화면은 보기만 다듬었고, 대용량 파일 미리보기가 없다. 다음 학기에 미리보기와 알림 설정 세분화를 한다.",
+                "역할: 팀장은 서버와 AI 기능, 팀원 한 명은 점수와 알림, 다른 한 명은 화면과 사용성 점검을 맡았다."};
+        User reviewer = data.user("박검토");
+        data.join(project, reviewer, "MEMBER");
+        for (int i = 0; i < REQUIREMENTS.length; i++) {
+            data.doneTask(project, leader, REQUIREMENTS[i] + " 정리", LocalDate.now().minusDays(2), report, requirements.get(i), member, reviewer);
+        }
+        for (int i = 0; i < details.length; i++) {
+            StringBuilder notes = new StringBuilder();
+            for (int n = 1; notes.length() < 900; n++) notes.append(n).append(". ").append(details[i]).append(' ');
+            meeting((i + 3) + "차 정리 회의", "보고서 자료 모으기", details[i], notes.toString());
+        }
+
+        Run outlineRun = run(DraftOutlineSkill.NAME, "{\"deliverableId\":\"" + report.getId() + "\"}");
+        check("H1 목차 실행이 끝나고 카드 1장", outlineRun.last.equals("done") && outlineRun.cards.size() == 1, outlineRun.summary());
+        if (outlineRun.cards.isEmpty()) { finish(); return; }
+        proposals.accept(project.getId(), member, outlineRun.cards.get(0).getId());
+        Run draftRun = run(DraftDocumentSkill.NAME, "{\"outlineProposalId\":\"" + outlineRun.cards.get(0).getId() + "\"}");
+        check("H2 기록이 많아도 초안 실행이 출력 상한에 걸리지 않고 끝나 카드 1장", draftRun.last.equals("done") && draftRun.cards.size() == 1, draftRun.summary());
+        if (!draftRun.cards.isEmpty()) {
+            List<Integer> lengths = draftRun.cards.get(0).getContent().path("sections").valueStream()
+                    .map(s -> s.path("body").asString("").length()).toList();
+            System.out.println("DRAFT|본문 길이|장별 " + lengths + "|합계 " + lengths.stream().mapToInt(Integer::intValue).sum());
+        }
+        finish();
+    }
+
     private void finish() {
         failures.forEach(System.out::println);
         assertTrue(failures.isEmpty(), failures.size() + "개 항목이 기대와 달랐다:\n" + String.join("\n", failures));
