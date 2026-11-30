@@ -63,6 +63,25 @@ export interface RequirementReviseContent {
   evidenceRequirements?: Record<string, { requirementId: string; content: string }>;
 }
 
+/** K-59 3장. 문서 목차. uncoveredRequirementIds는 서버가 카드를 고칠 때마다 다시 계산한다 */
+export interface DocumentOutlineContent {
+  kind?: "DOCUMENT_OUTLINE";
+  deliverableId: string;
+  title: string;
+  sections: { title: string; requirementIds: string[]; note: string | null }[];
+  uncoveredRequirementIds?: string[];
+}
+
+/** K-59 3장. 문서 초안. missingCount("[작성 필요: …]"의 수)는 서버가 고칠 때마다 다시 센다 */
+export interface DocumentDraftContent {
+  kind?: "DOCUMENT_DRAFT";
+  deliverableId: string;
+  outlineProposalId: string;
+  title: string;
+  sections: { title: string; body: string; sources: { taskIds: string[]; meetingIds: string[]; requirementIds: string[] } }[];
+  missingCount?: number;
+}
+
 interface ProposalBase {
   id: string;
   runId: string;
@@ -75,14 +94,18 @@ interface ProposalBase {
   createdAt: string;
   decision: { result: "ACCEPTED" | "REJECTED"; decidedBy: UserRef; decidedAt: string } | null;
   /** 채택 전이나 거절이면 null. TASKS 카드는 deliverableId가 null이고 requirementIds가 비어 있다 */
-  results: { deliverableId: string | null; requirementIds: string[]; taskIds: string[]; assessmentCleared?: boolean } | null;
+  results: { deliverableId: string | null; requirementIds: string[]; taskIds: string[]; assessmentCleared?: boolean;
+    /** K-59: 초안 카드를 채택해 올린 파일과 연 검토 회차. 다른 카드는 null */
+    fileId?: string | null; reviewRoundId?: string | null } | null;
 }
 
 export type Proposal =
   | (ProposalBase & { kind: "DELIVERABLE_PLAN"; content: PlanContent })
   | (ProposalBase & { kind: "TASKS"; content: TasksContent })
   | (ProposalBase & { kind: "REQUIREMENT_ADD"; content: RequirementAddContent })
-  | (ProposalBase & { kind: "REQUIREMENT_REVISE"; content: RequirementReviseContent });
+  | (ProposalBase & { kind: "REQUIREMENT_REVISE"; content: RequirementReviseContent })
+  | (ProposalBase & { kind: "DOCUMENT_OUTLINE"; content: DocumentOutlineContent })
+  | (ProposalBase & { kind: "DOCUMENT_DRAFT"; content: DocumentDraftContent });
 
 export interface AgentOrigins { deliverableIds: string[]; requirementIds: string[]; taskIds: string[] }
 
