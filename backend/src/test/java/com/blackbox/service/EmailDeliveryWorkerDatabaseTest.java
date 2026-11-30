@@ -41,6 +41,7 @@ class EmailDeliveryWorkerDatabaseTest {
     @Autowired EmailDeliveryRepository deliveries;
     @Autowired TaskRequestEmailEligibility tasks;
     @Autowired ReviewRequestEmailEligibility reviews;
+    @Autowired ReviewRoundService reviewCommands;
     @MockitoBean ScoreScheduler scheduler;
     @MockitoBean EmailDeliveryWorker scheduledWorker;
     @MockitoBean EmailDeliveryAuthorization authorization;
@@ -164,6 +165,41 @@ class EmailDeliveryWorkerDatabaseTest {
             List<UUID> ids = jdbc.queryForList("SELECT id FROM notification_email_outbox WHERE project_id=?", UUID.class, project.getId());
             return new Request(project.getId(), task.getId(), recipient.getId(), recipient.getEmail(), ids.isEmpty() ? null : ids.getFirst());
         });
+    }
+
+    @Test void archivingSkipsPendingTaskMailAndUnarchivingDoesNotResurrectIt() {
+        Request r = request(true);
+        jdbc.update("UPDATE projects SET archived_at=now(), archived_by=created_by WHERE id=?", r.project());
+        worker.poll();
+        assertEquals("SKIPPED", row(r).get("status"));
+        assertEquals(1, appCount(r));
+        verifyNoInteractions(transport);
+        jdbc.update("UPDATE projects SET archived_at=NULL, archived_by=NULL WHERE id=?", r.project());
+        worker.poll();
+        assertEquals("SKIPPED", row(r).get("status"));
+        verifyNoInteractions(transport);
+    }
+
+    @Test void archivingSkipsPendingReviewMailWithoutLosingAppNotifications() {
+        Request r = request(true);
+        UUID delivery = new TransactionTemplate(transactions).execute(status -> {
+            Task task = em.find(Task.class, r.task());
+            Project project = task.getProject();
+            User uploader = em.createQuery("select a.user from TaskAssignee a where a.task.id=:t", User.class)
+                    .setParameter("t", task.getId()).getSingleResult();
+            var report = deliverable(em, project, "보관 전 검토");
+            var version = file(em, project, uploader, "archive.txt", 1, 'z');
+            em.flush();
+            reviewCommands.open(project.getId(), report.getId(), new com.blackbox.dto.ReviewDtos.OpenRequest(version.getId()), task.getCreatedBy());
+            return jdbc.queryForObject("SELECT id FROM notification_email_outbox WHERE project_id=? AND review_id IS NOT NULL", UUID.class, r.project());
+        });
+        int appBefore = appCount(r);
+        jdbc.update("UPDATE projects SET archived_at=now(), archived_by=created_by WHERE id=?", r.project());
+        worker.poll();
+        assertEquals("SKIPPED", jdbc.queryForObject("SELECT status FROM notification_email_outbox WHERE id=?", String.class, delivery));
+        assertEquals("SKIPPED", row(r).get("status"));
+        assertEquals(appBefore, appCount(r));
+        verifyNoInteractions(transport);
     }
 
     private Map<String, Object> row(Request r) {

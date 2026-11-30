@@ -24,9 +24,10 @@ async function main() {
   assert.equal(store.getState().profile.name, '김수정', '저장한 이름을 이전 조회가 덮어쓰지 않음');
   const Identity = load('src/components/AccountIdentity.tsx', {
     react: { ...React, useEffect() {} }, 'next/link': 'a', '@/lib/store/profileStore': { useProfileStore: () => store.getState() },
+    '@/lib/avatarName': load('src/lib/avatarName.ts', {}),
   }).default;
   const html = renderToStaticMarkup(React.createElement(Identity));
-  assert.ok(html.includes('김수정')); assert.ok(html.includes('minji@example.test')); assert.ok(html.includes('김수')); assert.ok(html.includes('/profile/settings'));
+  assert.ok(html.includes('김수정')); assert.ok(html.includes('minji@example.test')); assert.ok(html.includes('>수정</span>'), '얼굴 동그라미는 성을 뺀 이름'); assert.ok(html.includes('/profile/settings'));
   const compact = renderToStaticMarkup(React.createElement(Identity, { compact: true }));
   assert.ok(compact.includes('aria-label="김수정 (minji@example.test)'));
   reset(); const failed = store.getState().load(); calls[3].reject(Error('offline')); await failed;
