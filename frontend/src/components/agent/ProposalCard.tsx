@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Loader2 } from "lucide-react";
 import { acceptProposal, getProposal, rejectProposal } from "@/lib/api/agent";
 import { apiError } from "@/lib/apiError";
@@ -10,10 +11,12 @@ import { shortDate } from "@/lib/due";
 import { useAgentStore } from "@/lib/store/agentStore";
 import type { AgentStatus, Proposal } from "@/types/agent";
 import ProposalEditor from "./ProposalEditor";
+import AgentButton from "./AgentButton";
+import { DocumentProposalBody, DocumentProposalEditor, documentCounts, isDocumentProposal } from "./DocumentProposal";
 import { PlanBriefNote, RequirementProposalBody, RequirementProposalEditor, forgetBriefs, isQuestionOnly, isRequirementProposal } from "./RequirementProposal";
 import { sessionGeneration } from "@/lib/sessionCache";
 
-const KIND_LABEL: Record<string, string> = { DELIVERABLE_PLAN: "최종 제출물 계획", TASKS: "업무", REQUIREMENT_ADD: "빠진 요구사항", REQUIREMENT_REVISE: "모호한 요구사항" };
+const KIND_LABEL: Record<string, string> = { DELIVERABLE_PLAN: "최종 제출물 계획", TASKS: "업무", REQUIREMENT_ADD: "빠진 요구사항", REQUIREMENT_REVISE: "모호한 요구사항", DOCUMENT_OUTLINE: "문서 목차", DOCUMENT_DRAFT: "문서 초안" };
 const STATUS_LABEL: Record<string, string> = { PENDING: "대기", ACCEPTED: "채택됨", REJECTED: "거절됨" };
 const STATUS_CLS: Record<string, string> = {
   PENDING: "bg-amber-500/15 text-amber-400",
@@ -79,11 +82,13 @@ export default function ProposalCard({
   const loadStatus = useAgentStore((s) => s.loadStatus);
   const loadDeliverables = useAgentStore((s) => s.loadDeliverables);
   const deliverables = useAgentStore((s) => s.deliverables[projectId]);
+  const router = useRouter();
 
   const planOrTasks = p.kind === "DELIVERABLE_PLAN" || p.kind === "TASKS";
   const requirementCard = isRequirementProposal(p);
   const questionOnly = isQuestionOnly(p);
-  const known = planOrTasks || requirementCard;
+  const documentCard = isDocumentProposal(p);
+  const known = planOrTasks || requirementCard || documentCard;
   const needsRequirementNames = open && p.kind === "TASKS" && p.content.tasks.some((t) => t.requirementId);
   useEffect(() => {
     if (needsRequirementNames) loadDeliverables(projectId);
@@ -106,7 +111,9 @@ export default function ProposalCard({
           ? `요구사항 추가 · ${stageTitle(p.content.deliverableId)}`
           : p.kind === "REQUIREMENT_REVISE"
             ? `${questionOnly ? "확인 필요" : "요구사항 수정"} · ${stageTitle(p.content.deliverableId)}`
-            : "";
+            : documentCard
+              ? documentCounts(p, stageTitle)
+              : "";
   const needs = planOrTasks ? needsCount(p) : 0;
   const noDue = p.kind === "DELIVERABLE_PLAN" && !p.content.deliverable.dueDate;
   const duplicate = p.kind === "DELIVERABLE_PLAN" && status.stages.some((s) => s.title === p.content.deliverable.title);
@@ -119,7 +126,11 @@ export default function ProposalCard({
           ? "채택 — 요구사항 추가"
           : p.kind === "REQUIREMENT_REVISE"
             ? "채택 — 요구사항을 수정안으로 바꾸기"
-            : "";
+            : p.kind === "DOCUMENT_OUTLINE"
+              ? "채택 — 이 목차로 정하기"
+              : p.kind === "DOCUMENT_DRAFT"
+                ? "채택 — .docx로 저장하고 검토 요청"
+                : "";
 
   const afterDecision = (next: Proposal) => {
     putProposal(next);
@@ -150,6 +161,11 @@ export default function ProposalCard({
       if (kind === "accept" && data.status === "ACCEPTED") { bumpRecords(); forgetBriefs(projectId); }
       setConfirmReject(false);
       afterDecision(data);
+      // 초안을 채택하면 파일과 검토 회차가 생긴다. 그 제출물의 검토 탭으로 간다(K-59 7장)
+      if (kind === "accept" && data.status === "ACCEPTED" && data.kind === "DOCUMENT_DRAFT") {
+        onNavigate();
+        router.push(`/projects/${projectId}/deliverables/${data.content.deliverableId}?tab=review`);
+      }
     } catch (err) {
       if (generation !== sessionGeneration()) return;
       const code = (err as { response?: { status?: number } })?.response?.status;
@@ -209,6 +225,8 @@ export default function ProposalCard({
           {error && <p role="alert" className="mb-2 text-xs text-red-400">{error}</p>}
           {requirementCard ? (
             <RequirementProposalEditor proposal={p} projectId={projectId} onDone={() => { setEditing(null); setError(""); }} />
+          ) : documentCard ? (
+            <DocumentProposalEditor proposal={p} projectId={projectId} onDone={() => { setEditing(null); setError(""); }} />
           ) : (
             <ProposalEditor
               proposal={p}
@@ -232,6 +250,7 @@ export default function ProposalCard({
           {!known && <p className="text-xs text-bb-text2">이 화면에서는 아직 열 수 없는 제안입니다.</p>}
 
           {requirementCard && <RequirementProposalBody proposal={p} projectId={projectId} />}
+          {documentCard && <DocumentProposalBody proposal={p} projectId={projectId} onNavigate={onNavigate} />}
 
           {p.kind === "DELIVERABLE_PLAN" && (
             <>
@@ -349,6 +368,12 @@ export default function ProposalCard({
               </div>
               {p.results?.assessmentCleared && <p className="text-xs text-amber-600 dark:text-amber-400" data-testid="assessment-cleared">요구사항 문구가 바뀌어 충족 확인이 풀렸습니다. 다시 확인해 주세요.</p>}
               {planOrTasks && <p className="text-xs text-bb-text2">담당자는 업무 보드에서 정하세요.</p>}
+              {p.kind === "DOCUMENT_OUTLINE" && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-bb-text2">
+                  이 목차로 장마다 초안을 씁니다.
+                  <AgentButton projectId={projectId} skill="DRAFT_DOCUMENT" input={{ outlineProposalId: p.id }} titleExtra={p.content.title} />
+                </div>
+              )}
             </div>
           )}
           {p.status === "REJECTED" && decided}
@@ -370,6 +395,12 @@ function acceptedLinks(p: Proposal, projectId: string): { label: string; href: s
     ];
   }
   if (isRequirementProposal(p)) return [{ label: "최종 제출물에서 요구사항 보기", href: `${base}/deliverables/${p.content.deliverableId}` }];
+  if (p.kind === "DOCUMENT_DRAFT") {
+    return [
+      { label: "검토 탭에서 보기", href: `${base}/deliverables/${p.content.deliverableId}?tab=review` },
+      ...(r.fileId ? [{ label: "파일 모아보기", href: `${base}/vault` }] : []),
+    ];
+  }
   if (p.kind === "TASKS") {
     if (r.taskIds.length === 1) return [{ label: "업무 열기", href: `${base}/board?task=${r.taskIds[0]}` }];
     if (p.content.deliverableId) return [{ label: `업무 ${r.taskIds.length}개 보기`, href: `${base}/board?deliverable=${p.content.deliverableId}` }];
