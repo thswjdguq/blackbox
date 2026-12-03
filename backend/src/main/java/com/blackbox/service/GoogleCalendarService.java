@@ -255,7 +255,7 @@ public class GoogleCalendarService {
 
         String[] reasons = new String[0];
         try {
-            String raw = aiService.rawCall(prompt, 500);
+            String raw = aiService.rawCall(project.getId(), prompt, 500);
             reasons = parseReasonArray(raw);
         } catch (IllegalStateException e) {
             throw e; // AI 미설정은 그대로 전파

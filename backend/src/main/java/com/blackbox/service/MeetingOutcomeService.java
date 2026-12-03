@@ -41,7 +41,7 @@ public class MeetingOutcomeService {
                 --- 회의록 시작 ---
                 """ + notes + "\n--- 회의록 끝 ---";
         final String response;
-        try { response = ai.rawCall(prompt, 3500); }
+        try { response = ai.rawCall(projectId, prompt, 3500); }
         catch (RuntimeException ex) { throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI 추출을 사용할 수 없습니다. 잠시 후 다시 시도하거나 직접 정리해 주세요."); }
         return parse(response, notes);
     }
