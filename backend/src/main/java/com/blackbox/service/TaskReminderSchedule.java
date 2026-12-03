@@ -9,7 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-/** K-42의 날짜·09시 판정. DB/SMTP를 호출하지 않으며 실사용 스캔 연결은 계약·스키마 합의 뒤 별도로 한다. */
+/** K-42 스캔과 발송 재확인이 공유하는 날짜·09시 판정. DB/SMTP를 호출하지 않는다. */
 public final class TaskReminderSchedule {
     public static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
     private static final LocalTime START = LocalTime.of(9, 0);
@@ -18,6 +18,11 @@ public final class TaskReminderSchedule {
     public TaskReminderSchedule(Clock clock) { this.clock = Objects.requireNonNull(clock); }
 
     public enum Kind { TASK_DUE_TOMORROW, TASK_DUE_TODAY, TASK_OVERDUE }
+
+    public static boolean supports(String type) {
+        for (Kind kind : Kind.values()) if (kind.name().equals(type)) return true;
+        return false;
+    }
 
     /** taskId·기한·단계만으로 같은 사건을 표현한다. 수신자는 기존 DB의 고유 키 두 번째 칸이다. */
     public record Event(Kind kind, UUID taskId, LocalDate dueDate) {
