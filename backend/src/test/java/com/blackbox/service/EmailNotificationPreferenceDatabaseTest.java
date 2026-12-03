@@ -101,6 +101,54 @@ class EmailNotificationPreferenceDatabaseTest {
         assertEquals(401, error.getStatusCode().value()); assertEquals(0, count(id));
     }
 
+    @Test void explicitScopeConfirmationPreservesTheOriginalEnabledTimeAndReturnsTheTriggerTime() {
+        UUID id = account().getId();
+        var first = store.update(id, true, EmailNotificationSettingsService.NOTICE_VERSION, now());
+        var artificial = OffsetDateTime.parse("2020-01-01T00:00:00Z");
+        var confirmed = store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, artificial, true);
+        assertEquals(first.enabledAt(), confirmed.enabledAt());
+        assertEquals(TaskReminderConsentPolicy.NOTICE_VERSION, confirmed.noticeVersion());
+        assertNotEquals(artificial, confirmed.updatedAt());
+        assertEquals(confirmed, store.find(id).orElseThrow());
+        assertEquals(confirmed, store.updateWithNoticeConfirmation(id, true,
+                TaskReminderConsentPolicy.NOTICE_VERSION, now().plusDays(1), true));
+    }
+
+    @Test void legacyReactivationDoesNotDowngradeAnExpandedConsentOrReplayOldEvents() {
+        UUID id = account().getId();
+        var first = store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now(), true);
+        store.update(id, false, EmailNotificationSettingsService.NOTICE_VERSION, now());
+        var next = store.update(id, true, EmailNotificationSettingsService.NOTICE_VERSION, now());
+        assertEquals(TaskReminderConsentPolicy.NOTICE_VERSION, next.noticeVersion());
+        assertTrue(next.enabledAt().isAfter(first.enabledAt()));
+        assertFalse(TaskReminderConsentPolicy.allowsNewEvent(true, next, first.updatedAt()));
+    }
+
+    @Test void concurrentScopeConfirmationKeepsTheFirstConfirmedTime() throws Exception {
+        UUID id = account().getId();
+        var before = store.update(id, true, EmailNotificationSettingsService.NOTICE_VERSION, now());
+        var barrier = new CyclicBarrier(2); var pool = Executors.newFixedThreadPool(2);
+        try {
+            var first = pool.submit(() -> { barrier.await(10, TimeUnit.SECONDS); return store.updateWithNoticeConfirmation(
+                    id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now(), true); });
+            var second = pool.submit(() -> { barrier.await(10, TimeUnit.SECONDS); return store.updateWithNoticeConfirmation(
+                    id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now(), true); });
+            var confirmed = first.get(15, TimeUnit.SECONDS);
+            assertEquals(confirmed, second.get(15, TimeUnit.SECONDS));
+            assertEquals(before.enabledAt(), confirmed.enabledAt()); assertEquals(1, count(id));
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test void rollbackDoesNotPersistScopeExpansion() {
+        UUID id = account().getId();
+        var first = store.update(id, true, EmailNotificationSettingsService.NOTICE_VERSION, now());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now(), true);
+            status.setRollbackOnly();
+        });
+        assertEquals(first, store.find(id).orElseThrow());
+    }
+
     private User account() {
         return new TransactionTemplate(transactions).execute(status -> {
             var value = user(em, "합성 수신 설정 저장"); em.flush(); return value;
