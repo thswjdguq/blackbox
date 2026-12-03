@@ -173,7 +173,7 @@ public class NotificationService {
                     eventKey, task.getId(), task.getTitle(), messageId,
                     file == null ? null : file.getId(), file == null ? null : file.getFileName(),
                     file == null ? null : file.getVersion(), now);
-            if (inserted == 1 && !type.equals("TASK_PRIORITY_HIGH") && !type.equals("TASK_PRIORITY_URGENT"))
+            if (inserted == 1 && !TaskPriorityNoticePolicy.appOnly(type))
                 emailOutbox.task(type, eventKey, task, actor, recipient.getValue(), now);
         }
     }
