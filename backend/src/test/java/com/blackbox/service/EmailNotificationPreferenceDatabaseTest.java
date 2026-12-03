@@ -105,18 +105,18 @@ class EmailNotificationPreferenceDatabaseTest {
         UUID id = account().getId();
         var first = store.update(id, true, EmailNotificationSettingsService.NOTICE_VERSION, now());
         var artificial = OffsetDateTime.parse("2020-01-01T00:00:00Z");
-        var confirmed = store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, artificial, true);
+        var confirmed = store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, artificial);
         assertEquals(first.enabledAt(), confirmed.enabledAt());
         assertEquals(TaskReminderConsentPolicy.NOTICE_VERSION, confirmed.noticeVersion());
         assertNotEquals(artificial, confirmed.updatedAt());
         assertEquals(confirmed, store.find(id).orElseThrow());
         assertEquals(confirmed, store.updateWithNoticeConfirmation(id, true,
-                TaskReminderConsentPolicy.NOTICE_VERSION, now().plusDays(1), true));
+                TaskReminderConsentPolicy.NOTICE_VERSION, now().plusDays(1)));
     }
 
     @Test void legacyReactivationDoesNotDowngradeAnExpandedConsentOrReplayOldEvents() {
         UUID id = account().getId();
-        var first = store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now(), true);
+        var first = store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now());
         store.update(id, false, EmailNotificationSettingsService.NOTICE_VERSION, now());
         var next = store.update(id, true, EmailNotificationSettingsService.NOTICE_VERSION, now());
         assertEquals(TaskReminderConsentPolicy.NOTICE_VERSION, next.noticeVersion());
@@ -130,9 +130,9 @@ class EmailNotificationPreferenceDatabaseTest {
         var barrier = new CyclicBarrier(2); var pool = Executors.newFixedThreadPool(2);
         try {
             var first = pool.submit(() -> { barrier.await(10, TimeUnit.SECONDS); return store.updateWithNoticeConfirmation(
-                    id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now(), true); });
+                    id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now()); });
             var second = pool.submit(() -> { barrier.await(10, TimeUnit.SECONDS); return store.updateWithNoticeConfirmation(
-                    id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now(), true); });
+                    id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now()); });
             var confirmed = first.get(15, TimeUnit.SECONDS);
             assertEquals(confirmed, second.get(15, TimeUnit.SECONDS));
             assertEquals(before.enabledAt(), confirmed.enabledAt()); assertEquals(1, count(id));
@@ -143,7 +143,7 @@ class EmailNotificationPreferenceDatabaseTest {
         UUID id = account().getId();
         var first = store.update(id, true, EmailNotificationSettingsService.NOTICE_VERSION, now());
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
-            store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now(), true);
+            store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION, now());
             status.setRollbackOnly();
         });
         assertEquals(first, store.find(id).orElseThrow());

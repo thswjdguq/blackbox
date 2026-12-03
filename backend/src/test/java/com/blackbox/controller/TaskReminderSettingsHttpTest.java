@@ -40,7 +40,7 @@ class TaskReminderSettingsHttpTest {
                 "synthetic@example.test", null, true, null)));
         when(store.find(user.getId())).thenReturn(Optional.of(old));
         when(store.update(eq(user.getId()), anyBoolean(), anyString(), any())).thenReturn(old);
-        when(store.updateWithNoticeConfirmation(eq(user.getId()), eq(true), anyString(), any(), eq(true)))
+        when(store.updateWithNoticeConfirmation(eq(user.getId()), eq(true), anyString(), any()))
                 .thenReturn(new EmailNotificationPreferenceStore.Preference(true, TaskReminderConsentPolicy.NOTICE_VERSION,
                         at, null, at.plusDays(1)));
         mvc = mvc(true);
@@ -59,7 +59,7 @@ class TaskReminderSettingsHttpTest {
     @Test void onlyBooleanTrueSelectsTheExpandedConsent() throws Exception {
         mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true,\"acceptTaskReminders\":true}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.taskReminderConsentRequired").value(false));
-        verify(store).updateWithNoticeConfirmation(eq(user.getId()), eq(true), eq(TaskReminderConsentPolicy.NOTICE_VERSION), any(), eq(true));
+        verify(store).updateWithNoticeConfirmation(eq(user.getId()), eq(true), eq(TaskReminderConsentPolicy.NOTICE_VERSION), any());
     }
 
     @Test void omittedNullAndFalseUseTheLegacyScope() throws Exception {
@@ -67,7 +67,7 @@ class TaskReminderSettingsHttpTest {
             mvc.perform(put(path).contentType(MediaType.APPLICATION_JSON).content("{\"enabled\":true" + extra + "}"))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.taskReminderConsentRequired").value(true));
         verify(store, times(3)).update(eq(user.getId()), eq(true), eq(EmailNotificationSettingsService.NOTICE_VERSION), any());
-        verify(store, never()).updateWithNoticeConfirmation(any(), anyBoolean(), anyString(), any(), anyBoolean());
+        verify(store, never()).updateWithNoticeConfirmation(any(), anyBoolean(), anyString(), any());
     }
 
     @Test void stringsNumbersObjectsAndArraysAreNotBooleanConsent() throws Exception {

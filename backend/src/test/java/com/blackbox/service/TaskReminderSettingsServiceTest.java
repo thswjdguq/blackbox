@@ -47,14 +47,14 @@ class TaskReminderSettingsServiceTest {
         when(store.update(eq(id), eq(true), eq(EmailNotificationSettingsService.NOTICE_VERSION), any())).thenReturn(old);
         var view = service(true).update(id, true);
         assertTrue(view.taskReminderConsentRequired());
-        verify(store, never()).updateWithNoticeConfirmation(any(), anyBoolean(), anyString(), any(), anyBoolean());
+        verify(store, never()).updateWithNoticeConfirmation(any(), anyBoolean(), anyString(), any());
     }
 
     @Test void explicitConsentUsesTheNewVersionAndTheStoredResponse() {
         var confirmed = new EmailNotificationPreferenceStore.Preference(true, TaskReminderConsentPolicy.NOTICE_VERSION,
                 before, null, OffsetDateTime.now(clock));
         when(store.updateWithNoticeConfirmation(id, true, TaskReminderConsentPolicy.NOTICE_VERSION,
-                OffsetDateTime.now(clock), true)).thenReturn(confirmed);
+                OffsetDateTime.now(clock))).thenReturn(confirmed);
         var view = service(true).update(id, true, true);
         assertTrue(view.enabled()); assertFalse(view.taskReminderConsentRequired());
         assertEquals(confirmed.updatedAt(), view.updatedAt());

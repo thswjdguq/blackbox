@@ -31,16 +31,6 @@ public class EmailNotificationSettingsService {
         this(preferences, verifications, Clock.systemUTC(), taskRemindersEnabled);
     }
 
-    public EmailNotificationSettingsService(EmailNotificationPreferenceStore preferences,
-            EmailNotificationVerificationReader verifications) {
-        this(preferences, verifications, Clock.systemUTC(), false);
-    }
-
-    EmailNotificationSettingsService(EmailNotificationPreferenceStore preferences,
-            EmailNotificationVerificationReader verifications, Clock clock) {
-        this(preferences, verifications, clock, false);
-    }
-
     EmailNotificationSettingsService(EmailNotificationPreferenceStore preferences,
             EmailNotificationVerificationReader verifications, Clock clock, boolean taskRemindersEnabled) {
         this.preferences = Objects.requireNonNull(preferences); this.verifications = Objects.requireNonNull(verifications);
@@ -74,7 +64,7 @@ public class EmailNotificationSettingsService {
         String version = acceptTaskReminders ? TaskReminderConsentPolicy.NOTICE_VERSION : NOTICE_VERSION;
         var now = OffsetDateTime.now(clock);
         var preference = acceptTaskReminders
-                ? preferences.updateWithNoticeConfirmation(userId, enabled, version, now, true)
+                ? preferences.updateWithNoticeConfirmation(userId, enabled, version, now)
                 : preferences.update(userId, enabled, version, now);
         return view(preference, verification);
     }
