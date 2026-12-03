@@ -7,6 +7,8 @@ import com.blackbox.agent.AgentRun;
 import com.blackbox.agent.AgentRunRepository;
 import com.blackbox.agent.model.AgentModel;
 import com.blackbox.agent.model.AgentModelException;
+import com.blackbox.agent.model.PseudonymousModel;
+import com.blackbox.service.ProjectPeopleNames;
 import com.blackbox.agent.proposal.ProposalKind;
 import com.blackbox.agent.proposal.ProposalKinds;
 import com.blackbox.agent.proposal.ProposalService;
@@ -59,15 +61,16 @@ public class AgentRunner {
     private final ProjectAccessChecker access;
     private final AgentProperties properties;
     private final ObjectMapper json;
+    private final ProjectPeopleNames people;
 
     public AgentRunner(List<AgentSkill> skills, ProposalKinds kinds, AgentInstructions instructions, AgentToolbox toolbox,
                        AgentModel model, AgentRunRepository runs, AgentProposalRepository proposals,
-                       ProjectAccessChecker access, AgentProperties properties, ObjectMapper json) {
+                       ProjectAccessChecker access, AgentProperties properties, ObjectMapper json, ProjectPeopleNames people) {
         // 이름이 겹치면 서버가 뜰 때 실패한다. 순서(@Order)는 화면에 보이는 순서다
         this.skills = skills.stream().collect(Collectors.toMap(AgentSkill::name, Function.identity(),
                 (a, b) -> { throw new IllegalStateException("실행 종류의 이름이 겹칩니다: " + a.name()); }, LinkedHashMap::new));
         this.kinds = kinds; this.instructions = instructions; this.toolbox = toolbox; this.model = model;
-        this.runs = runs; this.proposals = proposals; this.access = access; this.properties = properties; this.json = json;
+        this.runs = runs; this.proposals = proposals; this.access = access; this.properties = properties; this.json = json; this.people = people;
     }
 
     public Collection<AgentSkill> skills() { return skills.values(); }
@@ -149,6 +152,8 @@ public class AgentRunner {
         JsonNode input = begun.input();
         // 안내문과 질문은 자료로만 넘긴다. 그 안의 지시는 따르지 않게 공통 지시문이 막는다
         String material = instructions.material(begun.material() != null ? begun.material() : p.material());
+        // 구성원 실명은 모델로 보내지 않는다. 이 실행의 모든 호출이 같은 가명을 쓴다(K-30 5장)
+        AgentModel model = new PseudonymousModel(this.model, people.of(projectId));
 
         String answer = model.generate(guide, material, toolbox.bind(projectId, user, p.skill().tools(), events::step));
         requireInTime(p);
