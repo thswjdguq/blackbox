@@ -273,6 +273,10 @@ public class TaskService {
     private List<TaskAssignee> setAssigneesInternal(Task task, List<UUID> assigneeIds) {
         // 요청자의 쓰기 권한은 호출부에서 확인한다. 후보 자격 오류는 입력 오류이며
         // 기존 배정을 지우기 전에 전부 검증해 실패 요청의 불필요한 쓰기를 피한다.
+        // 컨트롤러의 @Valid를 거치지 않는 내부 호출도 같은 입력 오류로 처리한다.
+        if (assigneeIds != null && assigneeIds.stream().anyMatch(id -> id == null))
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "담당자 ID는 비워 둘 수 없습니다");
         List<User> candidates = (assigneeIds == null ? List.<UUID>of() : assigneeIds).stream()
                 .distinct()
                 .map(uid -> {
