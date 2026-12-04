@@ -103,6 +103,13 @@ class TaskAssignmentRegressionTest {
         verify(assignees).deleteByTask(task); verify(assignees, never()).save(any());
         verifyNoInteractions(discord);
     }
+    @Test void nullElementDoesNotReadAUserOrDeleteExistingAssignees() {
+        var error=assertThrows(ResponseStatusException.class,()->service.setAssignees(project.getId(),task.getId(),
+                new AssignTaskRequest(Arrays.asList(candidate.getId(),null)),actor));
+        assertEquals(400,error.getStatusCode().value());
+        verify(assignees,never()).deleteByTask(any());verify(assignees,never()).save(any());
+        verifyNoInteractions(users,discord);
+    }
     @Test void observerCannotChangeAssignments() {
         grant(actor, "OBSERVER");
         assertThrows(ForbiddenException.class, () -> service.setAssignees(project.getId(), task.getId(), new AssignTaskRequest(List.of()), actor));
