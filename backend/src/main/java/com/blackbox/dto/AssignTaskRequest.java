@@ -6,5 +6,5 @@ import java.util.List;
 import java.util.UUID;
 
 public record AssignTaskRequest(
-        @NotNull List<UUID> assigneeIds
+        @NotNull List<@NotNull(message = "담당자 ID는 비워 둘 수 없습니다") UUID> assigneeIds
 ) {}
