@@ -12,6 +12,12 @@ public final class TaskPriorityNoticePolicy {
     public enum Priority { LOW, MEDIUM, HIGH, URGENT }
     public enum Kind { TASK_PRIORITY_HIGH, TASK_PRIORITY_URGENT }
 
+    /** 우선순위 종류는 앱 전용이다. 메일 제외 판단도 이 목록을 사용한다. */
+    public static boolean appOnly(String type) {
+        for (Kind kind : Kind.values()) if (kind.name().equals(type)) return true;
+        return false;
+    }
+
     /** before=null은 신규 업무다. 같은 값·하향·낮은 우선순위는 사건을 만들지 않는다. */
     public static Optional<Kind> raised(Priority before, Priority after) {
         Objects.requireNonNull(after);
