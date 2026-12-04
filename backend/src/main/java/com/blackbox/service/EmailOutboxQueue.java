@@ -5,6 +5,8 @@ import com.blackbox.entity.*;
 import com.blackbox.repository.EmailOutboxRepository;
 import com.blackbox.repository.ProjectMemberRepository;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,11 +20,41 @@ public class EmailOutboxQueue {
     private final ProjectMemberRepository members;
     private final EmailOutboxRepository outbox;
     private final ObjectProvider<EmailDeliveryAuthorization> authorizations;
+    private final EmailNotificationPreferenceStore preferences;
+    private final boolean taskRemindersEnabled;
 
     public EmailOutboxQueue(MailNotificationProperties settings, ProjectMemberRepository members, EmailOutboxRepository outbox,
             ObjectProvider<EmailDeliveryAuthorization> authorizations) {
+        this(settings,members,outbox,authorizations,null,false);
+    }
+
+    @Autowired
+    public EmailOutboxQueue(MailNotificationProperties settings, ProjectMemberRepository members, EmailOutboxRepository outbox,
+            ObjectProvider<EmailDeliveryAuthorization> authorizations, EmailNotificationPreferenceStore preferences,
+            @Value("${app.task-reminders.enabled:false}") boolean taskRemindersEnabled) {
         this.settings = settings; this.members = members; this.outbox = outbox;
         this.authorizations = authorizations;
+        this.preferences=preferences;this.taskRemindersEnabled=taskRemindersEnabled;
+    }
+
+    /** 호출자가 업무 잠금 안에서 현재 담당자를 확인한다. 새 앱 알림과 같은 트랜잭션에서만 예약한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void taskReminder(TaskReminderSchedule.Event event, Task task, User recipient, OffsetDateTime at) {
+        if (!taskRemindersEnabled || !configured()) return;
+        if (!event.taskId().equals(task.getId()) || !event.dueDate().equals(task.getDueDate()))
+            throw new IllegalArgumentException("마감 사건과 현재 업무가 다릅니다.");
+        if (!TaskReminderConsentPolicy.allowsNewEvent(taskRemindersEnabled,
+                preferences.find(recipient.getId()).orElseGet(EmailNotificationPreferenceStore.Preference::off),at)) return;
+        var authorization=authorizations.getIfAvailable();
+        if (authorization==null || recipient.getEmail()==null || authorization.current(recipient.getId())
+                .filter(state->state.permits(at,recipient.getEmail().strip())).isEmpty()) return;
+        var member=members.findByProjectAndUser(task.getProject(),recipient).orElse(null);
+        if (member==null || !ProjectAccessChecker.canContribute(member)
+                || !new EmailNotificationPolicy(settings.isEnabled(),settings.getRecipientAllowlist()).allowsAddress(recipient.getEmail())) return;
+        var n=new UserNotification();n.setProjectId(task.getProject().getId());n.setRecipientId(recipient.getId());
+        n.setActorName("Team Blackbox");n.setType(event.kind().name());n.setEventKey(event.key());
+        n.setTaskId(task.getId());n.setTaskTitle(task.getTitle());n.setCreatedAt(at);
+        outbox.insertIgnoringDuplicate(n);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
