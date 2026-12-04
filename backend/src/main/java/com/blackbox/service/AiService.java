@@ -49,8 +49,9 @@ public class AiService {
                 .toList();
     }
 
+    /** 호출하는 쪽(결정사항 추출, 일정 추천)은 응답을 JSON으로 읽는다. 그래서 실명을 JSON 문자열 안의 모양으로 되돌린다 */
     public String rawCall(UUID projectId, String userPrompt, int maxTokens) {
         Pseudonyms names = people.of(projectId);
-        return names.unmask(active().rawCall(names.mask(userPrompt), maxTokens));
+        return names.unmaskJson(active().rawCall(names.mask(userPrompt), maxTokens));
     }
 }
