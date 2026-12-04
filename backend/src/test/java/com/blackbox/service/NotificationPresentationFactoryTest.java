@@ -12,7 +12,7 @@ class NotificationPresentationFactoryTest {
     private final NotificationPresentationFactory factory = new NotificationPresentationFactory();
 
     @Test void currentTaskTypesShareOnePresentationBoundary() {
-        for (var type : List.of("TASK_ASSIGNED", "TASK_FILE_UPLOADED", "TASK_COMPLETION_REQUESTED",
+        for (var type : List.of("TASK_ASSIGNED", "TASK_PRIORITY_HIGH", "TASK_PRIORITY_URGENT", "TASK_FILE_UPLOADED", "TASK_COMPLETION_REQUESTED",
                 "TASK_REVISION_REQUESTED", "TASK_COMMENT_POSTED", "TASK_OPINION_REQUESTED", "TASK_OPINION_REPLIED")) {
             var n = task(type); var p = factory.create(n);
             assertEquals(Kind.TASK, p.target().kind(), type);

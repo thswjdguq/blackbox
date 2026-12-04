@@ -157,6 +157,7 @@ public class TaskService {
         if (req.completionCriteria() != null) task.setCompletionCriteria(req.completionCriteria().trim());
         workflow.configure(task, project, req.predecessorId(), Boolean.TRUE.equals(req.clearPredecessor()), req.attachmentRequired());
 
+        String previousPriority = task.getPriority();
         if (req.title() != null)       task.setTitle(req.title());
         if (req.description() != null) task.setDescription(req.description());
         if (req.priority() != null)    task.setPriority(req.priority());
@@ -166,7 +167,9 @@ public class TaskService {
         entityManager.flush();
         entityManager.refresh(task);
 
-        return TaskResponse.from(task, taskAssigneeRepository.findByTask(task));
+        List<TaskAssignee> assignees = taskAssigneeRepository.findByTask(task);
+        notifications.priorityRaised(task, previousPriority, user, assignees.stream().map(TaskAssignee::getUser).toList());
+        return TaskResponse.from(task, assignees);
     }
 
     @Transactional
