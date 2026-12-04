@@ -10,7 +10,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** K-30 5장의 가명 처리. 모델로 나가는 글에는 실명이 없고, 답의 가명은 실명으로 돌아온다 */
+/** K-30 5장의 가명 처리. 모델로 나가는 글에는 실명이 없고, 응답의 가명은 쓰는 곳에 맞는 모양의 실명으로 돌아온다 */
 class PseudonymousModelTest {
     final Pseudonyms names = Pseudonyms.of(Arrays.asList("이팀원", " 김팀장 ", "김팀", "김팀장", "한", null));
 
@@ -28,7 +28,23 @@ class PseudonymousModelTest {
         assertEquals("구성원1", Pseudonyms.of(List.of()).unmask("구성원1"));
     }
 
-    @Test void theModelSeesOnlyPseudonymsAndTheCallerGetsRealNames() {
+    @Test void namesInsideJsonAreFoundEscapedAndRestoredWithoutBreakingJson() {
+        // 따옴표·역슬래시가 든 이름은 JSON 안에서 이스케이프된 모양으로 나온다(#273 B 리뷰 P1)
+        Pseudonyms odd = Pseudonyms.of(List.of("김\"민지", "박\\영"));
+        assertEquals("{\"name\":\"구성원1\",\"memo\":\"구성원2 확인\"} / 구성원1", odd.mask("{\"name\":\"김\\\"민지\",\"memo\":\"박\\\\영 확인\"} / 김\"민지"));
+        assertEquals("{\"text\":\"김\\\"민지이 검토\"}", odd.unmaskJson("{\"text\":\"구성원1이 검토\"}"));
+        assertEquals("김\"민지이 검토", odd.unmask("구성원1이 검토"));
+    }
+
+    @Test void aliasLikeTextAlreadyInTheSourceNeverTurnsIntoSomeone() {
+        // 원문의 "구성원1"은 띄어 써서 보내고, 되돌릴 때 실제 사람의 이름으로 바꾸지 않는다(#273 B 리뷰 P2)
+        Pseudonyms one = Pseudonyms.of(List.of("김민지"));
+        String sent = one.mask("자료: 구성원1의 설문 응답, 김민지의 의견");
+        assertEquals("자료: 구성원 1의 설문 응답, 구성원1의 의견", sent);
+        assertEquals("자료: 구성원 1의 설문 응답, 김민지의 의견", one.unmask(sent));
+    }
+
+    @Test void theModelSeesOnlyPseudonymsAndTheCallerRestoresTheAnswer() {
         List<String> sent = new ArrayList<>();
         AgentModel fake = new AgentModel() {
             @Override public boolean available() { return true; }
@@ -49,6 +65,7 @@ class PseudonymousModelTest {
 
         assertEquals(List.of("구성원2을 부르지 마라", "구성원3은 바쁜가?", "[{\"assignees\":[\"구성원3\"],\"description\":\"구성원2이 검토\"}]"), sent);
         assertEquals(List.of("{\"deliverableId\":\"d1\"}"), toolArgs, "도구 인자는 그대로 넘긴다");
-        assertEquals("이팀원님이 마감을 넘겼습니다.", answer);
+        assertEquals("구성원3님이 마감을 넘겼습니다.", answer, "응답은 가명인 채로 돌려주고 쓰는 곳이 되돌린다");
+        assertEquals("이팀원님이 마감을 넘겼습니다.", names.unmask(answer));
     }
 }

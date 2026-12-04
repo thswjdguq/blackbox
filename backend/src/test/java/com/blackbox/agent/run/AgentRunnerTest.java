@@ -270,6 +270,35 @@ class AgentRunnerTest {
         assertEquals("이팀원 초안 확인", card.getContent().path("tasks").get(0).path("title").asString());
     }
 
+    @Test void aQuotedNameAndAnAliasLikeWordSurviveTheRoundTrip() throws Exception {
+        // #273 B 리뷰: 따옴표가 든 이름은 JSON 도구 결과에서도 가명이 되고, 카드에 되돌려도 JSON이 깨지지 않는다.
+        // 원문의 "구성원1"은 실제 사람으로 바뀌지 않는다. 이름 순서는 김"민지 1, 김팀장 2, 이팀원 3, 최교수 4다
+        User quoted = data.user("김\"민지");
+        data.join(project, quoted, "MEMBER");
+        List<String> toolOutputs = new ArrayList<>();
+        doAnswer(call -> {
+            materials.add(call.getArgument(1));
+            List<AgentTool> tools = call.getArgument(2);
+            tools.stream().filter(t -> t.name().equals(GetProjectTool.NAME)).findFirst().ifPresent(t -> toolOutputs.add(t.call("{}")));
+            return answers.remove();
+        }).when(model).generate(any(), any(), any());
+        answers.add("구성원1님은 구성원 1의 설문을 정리했습니다.");
+
+        Recorder asked = run(member, AskSkill.NAME, "{\"question\":\"구성원1의 설문을 김\\\"민지가 정리했나?\"}");
+
+        assertTrue(materials.get(0).contains("구성원 1의 설문을 구성원1가 정리했나?"), materials.get(0));
+        assertFalse(toolOutputs.get(0).contains("민지"), "JSON 도구 결과의 이스케이프된 이름도 가명이다: " + toolOutputs.get(0));
+        assertTrue(asked.seen.contains("text 김\"민지님은 구성원 1의 설문을 정리했습니다."), asked.seen.toString());
+
+        answers.add("{\"text\":\"\",\"proposals\":[{\"kind\":\"TASKS\",\"title\":\"구성원1 검토\",\"rationale\":\"요구사항에서\",\"content\":"
+                + "{\"tasks\":[{\"title\":\"구성원1 초안 확인\",\"requirementId\":\"" + requirement.getId() + "\"}]}}]}");
+        Recorder carded = run(member, BreakDownTasksSkill.NAME, "{\"deliverableId\":\"" + report.getId() + "\"}");
+        assertEquals("done 1", carded.seen.get(carded.seen.size() - 1), carded.seen.toString());
+        AgentProposal card = proposals.findByProjectOrderByCreatedAtDesc(project, Limit.of(1)).get(0);
+        assertEquals("김\"민지 검토", card.getTitle());
+        assertEquals("김\"민지 초안 확인", card.getContent().path("tasks").get(0).path("title").asString());
+    }
+
     @Test void tasksAreTiedToTheChosenDeliverable() throws Exception {
         // 모델이 제출물 id를 빠뜨려도 서버가 고른 제출물로 채운다
         answers.add("{\"text\":\"\",\"proposals\":[{\"kind\":\"TASKS\",\"title\":\"업무 초안\",\"rationale\":\"요구사항에서\",\"content\":"

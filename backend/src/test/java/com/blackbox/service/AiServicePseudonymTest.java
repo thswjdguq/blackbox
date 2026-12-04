@@ -43,6 +43,14 @@ class AiServicePseudonymTest {
         assertEquals(new ActionItemDto("이팀원 초안 검토", "이팀원", "2026-12-10", "HIGH"), items.get(0));
     }
 
+    @Test void aRawCallAnswerStaysValidJsonForANameWithAQuote() {
+        // 결정사항 추출과 일정 추천은 rawCall 응답을 JSON으로 읽는다. 따옴표가 든 이름을 되돌려도 JSON이 깨지지 않아야 한다
+        when(people.of(projectId)).thenReturn(Pseudonyms.of(List.of("김\"민지")));
+        String answer = ai.rawCall(projectId, "회의록: 김\"민지이 정리한다", 3500);
+        assertEquals(List.of("회의록: 구성원1이 정리한다"), sent);
+        assertEquals("{\"evidence\":\"김\\\"민지이 정리한다\"}", answer);
+    }
+
     @Test void aRawCallLikeOutcomeExtractionKeepsEvidenceMatchingTheOriginalNotes() {
         // 결정·할 일 추출은 근거가 회의록 원문에 그대로 있어야 받는다. 되돌린 근거가 원문과 같아야 한다
         String answer = ai.rawCall(projectId, "회의록: 김팀장이 정리한다", 3500);
