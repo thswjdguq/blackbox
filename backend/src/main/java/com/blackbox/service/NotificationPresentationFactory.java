@@ -14,6 +14,8 @@ public final class NotificationPresentationFactory {
     private static Wording review(String label, String sentence) { return new Wording(label, sentence, Kind.DELIVERABLE_REVIEW); }
     private static final Map<String, Wording> WORDING = Map.ofEntries(
             Map.entry("TASK_ASSIGNED", task("업무 배정", "%s님이 ‘%s’ 업무를 배정했습니다.")),
+            Map.entry("TASK_PRIORITY_HIGH", task("높은 우선순위 업무", "%s님이 ‘%s’ 업무를 높은 우선순위로 지정했습니다.")),
+            Map.entry("TASK_PRIORITY_URGENT", task("긴급 업무", "%s님이 ‘%s’ 업무를 긴급 우선순위로 지정했습니다.")),
             Map.entry("TASK_FILE_UPLOADED", task("결과 파일 등록", "%s님이 ‘%s’ 업무에 결과 파일을 등록했습니다.")),
             Map.entry("TASK_COMPLETION_REQUESTED", task("업무 결과 확인 요청", "%s님이 ‘%s’ 업무의 결과 확인을 요청했습니다.")),
             Map.entry("TASK_REVISION_REQUESTED", task("보완 요청", "%s님이 ‘%s’ 업무의 보완을 요청했습니다.")),

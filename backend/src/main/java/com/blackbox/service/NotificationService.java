@@ -5,6 +5,8 @@ import com.blackbox.entity.*;
 import com.blackbox.exception.NotFoundException;
 import com.blackbox.repository.ProjectMemberRepository;
 import com.blackbox.repository.UserNotificationRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,11 +39,20 @@ public class NotificationService {
     private final ProjectMemberRepository members;
     private final ProjectAccessChecker access;
     private final EmailOutboxQueue emailOutbox;
+    private final boolean taskRemindersEnabled;
     private final NotificationPresentationFactory presentations = new NotificationPresentationFactory();
 
     public NotificationService(UserNotificationRepository notifications, ProjectMemberRepository members,
                                ProjectAccessChecker access, EmailOutboxQueue emailOutbox) {
+        this(notifications, members, access, emailOutbox, false);
+    }
+
+    @Autowired
+    public NotificationService(UserNotificationRepository notifications, ProjectMemberRepository members,
+                               ProjectAccessChecker access, EmailOutboxQueue emailOutbox,
+                               @Value("${app.task-reminders.enabled:false}") boolean taskRemindersEnabled) {
         this.notifications = notifications; this.members = members; this.access = access; this.emailOutbox = emailOutbox;
+        this.taskRemindersEnabled = taskRemindersEnabled;
     }
 
     // ── 발행 ──────────────────────────────────────────────────────────────
@@ -57,10 +68,39 @@ public class NotificationService {
      * 같은 배정의 재처리는 한 건으로 남는다. 담당자 행이 이미 저장·flush된 뒤 호출해야 한다.
      */
     public void assigned(Task task, Collection<User> newAssignees, User actor) {
+        var priorityKind = priorityAvailable(task)
+                ? priority(task.getPriority()).flatMap(TaskPriorityNoticePolicy::forNewAssignee)
+                : Optional.<TaskPriorityNoticePolicy.Kind>empty();
         for (User u : newAssignees) {
-            notifications.assignedAtMicros(task.getId(), u.getId()).ifPresent(at ->
-                    publish(ASSIGNED, "ASSIGNED:" + task.getId() + ":" + u.getId() + ":" + at, task, actor, null, null, List.of(u)));
+            notifications.assignedAtMicros(task.getId(), u.getId()).ifPresent(at -> {
+                publish(ASSIGNED, "ASSIGNED:" + task.getId() + ":" + u.getId() + ":" + at, task, actor, null, null, List.of(u));
+                priorityKind.ifPresent(kind ->
+                        publish(kind.name(), TaskPriorityNoticePolicy.assignmentKey(kind, task.getId(), at),
+                                task, actor, null, null, List.of(u)));
+            });
         }
+    }
+
+    /** 현재 담당자에게 실제 상향만 알린다. 호출자는 업무 쓰기 잠금과 flush/refresh를 끝내야 한다. */
+    public void priorityRaised(Task task, String before, User actor, Collection<User> assignees) {
+        if (!priorityAvailable(task)) return;
+        var previous = priority(before);
+        var current = priority(task.getPriority());
+        // 과거 자유 입력 값은 순서를 추정하지 않는다. 새 알림 때문에 기존 업무 저장을 실패시키지 않는다.
+        if (previous.isEmpty() || current.isEmpty()) return;
+        TaskPriorityNoticePolicy.raised(previous.get(), current.get()).ifPresent(kind ->
+                publish(kind.name(), TaskPriorityNoticePolicy.changeKey(kind, task.getId(), task.getUpdatedAt()),
+                        task, actor, null, null, assignees));
+    }
+
+    private boolean priorityAvailable(Task task) {
+        return taskRemindersEnabled && !task.getProject().isArchived() && !"DONE".equals(task.getStatus());
+    }
+
+    private static Optional<TaskPriorityNoticePolicy.Priority> priority(String value) {
+        if (value == null) return Optional.empty();
+        try { return Optional.of(TaskPriorityNoticePolicy.Priority.valueOf(value)); }
+        catch (IllegalArgumentException unknown) { return Optional.empty(); }
     }
 
     /** 파일 버전 id가 이벤트 키다. 새 버전 업로드마다 새 알림, 같은 버전 재처리는 한 건. */
@@ -133,7 +173,8 @@ public class NotificationService {
                     eventKey, task.getId(), task.getTitle(), messageId,
                     file == null ? null : file.getId(), file == null ? null : file.getFileName(),
                     file == null ? null : file.getVersion(), now);
-            if (inserted == 1) emailOutbox.task(type, eventKey, task, actor, recipient.getValue(), now);
+            if (inserted == 1 && !TaskPriorityNoticePolicy.appOnly(type))
+                emailOutbox.task(type, eventKey, task, actor, recipient.getValue(), now);
         }
     }
 
