@@ -272,7 +272,7 @@ class AgentRunnerTest {
 
     @Test void aQuotedNameAndAnAliasLikeWordSurviveTheRoundTrip() throws Exception {
         // #273 B 리뷰: 따옴표가 든 이름은 JSON 도구 결과에서도 가명이 되고, 카드에 되돌려도 JSON이 깨지지 않는다.
-        // 원문의 "구성원1"은 실제 사람으로 바뀌지 않는다. 이름 순서는 김"민지 1, 김팀장 2, 이팀원 3, 최교수 4다
+        // 원문의 "구성원1"은 #을 붙여 보내고 원문 그대로 돌아온다. 이름 순서는 김"민지 1, 김팀장 2, 이팀원 3, 최교수 4다
         User quoted = data.user("김\"민지");
         data.join(project, quoted, "MEMBER");
         List<String> toolOutputs = new ArrayList<>();
@@ -282,13 +282,13 @@ class AgentRunnerTest {
             tools.stream().filter(t -> t.name().equals(GetProjectTool.NAME)).findFirst().ifPresent(t -> toolOutputs.add(t.call("{}")));
             return answers.remove();
         }).when(model).generate(any(), any(), any());
-        answers.add("구성원1님은 구성원 1의 설문을 정리했습니다.");
+        answers.add("구성원1님은 구성원#1의 설문을 정리했습니다.");
 
         Recorder asked = run(member, AskSkill.NAME, "{\"question\":\"구성원1의 설문을 김\\\"민지가 정리했나?\"}");
 
-        assertTrue(materials.get(0).contains("구성원 1의 설문을 구성원1가 정리했나?"), materials.get(0));
+        assertTrue(materials.get(0).contains("구성원#1의 설문을 구성원1가 정리했나?"), materials.get(0));
         assertFalse(toolOutputs.get(0).contains("민지"), "JSON 도구 결과의 이스케이프된 이름도 가명이다: " + toolOutputs.get(0));
-        assertTrue(asked.seen.contains("text 김\"민지님은 구성원 1의 설문을 정리했습니다."), asked.seen.toString());
+        assertTrue(asked.seen.contains("text 김\"민지님은 구성원1의 설문을 정리했습니다."), asked.seen.toString());
 
         answers.add("{\"text\":\"\",\"proposals\":[{\"kind\":\"TASKS\",\"title\":\"구성원1 검토\",\"rationale\":\"요구사항에서\",\"content\":"
                 + "{\"tasks\":[{\"title\":\"구성원1 초안 확인\",\"requirementId\":\"" + requirement.getId() + "\"}]}}]}");

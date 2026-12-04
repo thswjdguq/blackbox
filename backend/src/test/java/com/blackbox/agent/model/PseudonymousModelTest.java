@@ -37,11 +37,13 @@ class PseudonymousModelTest {
     }
 
     @Test void aliasLikeTextAlreadyInTheSourceNeverTurnsIntoSomeone() {
-        // 원문의 "구성원1"은 띄어 써서 보내고, 되돌릴 때 실제 사람의 이름으로 바꾸지 않는다(#273 B 리뷰 P2)
+        // 원문의 "구성원1"은 #을 붙여 보내고 되돌릴 때 원문 그대로 돌린다. 실제 사람의 이름으로 바뀌지 않는다(#273 B 리뷰 P2)
         Pseudonyms one = Pseudonyms.of(List.of("김민지"));
-        String sent = one.mask("자료: 구성원1의 설문 응답, 김민지의 의견");
-        assertEquals("자료: 구성원 1의 설문 응답, 구성원1의 의견", sent);
-        assertEquals("자료: 구성원 1의 설문 응답, 김민지의 의견", one.unmask(sent));
+        String source = "자료: 구성원1의 설문 응답, 구성원#2와 구성원 3명, 김민지의 의견";
+        String sent = one.mask(source);
+        assertEquals("자료: 구성원#1의 설문 응답, 구성원##2와 구성원 3명, 구성원1의 의견", sent);
+        assertEquals(source, one.unmask(sent), "보냈다 되돌리면 원문과 글자까지 같다");
+        assertEquals(source, one.unmaskJson(sent));
     }
 
     @Test void theModelSeesOnlyPseudonymsAndTheCallerRestoresTheAnswer() {
