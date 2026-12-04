@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Mail } from "lucide-react";
 import { apiError } from "@/lib/apiError";
-import { getEmailSettings, putEmailSettings, requestEmailVerification, type EmailSettings } from "@/lib/api/email";
+import { emailScope, getEmailSettings, putEmailSettings, requestEmailVerification, TASK_REMINDER_ERROR_CODES, type EmailSettings } from "@/lib/api/email";
 import { sessionGeneration } from "@/lib/sessionCache";
 
 /** 429의 Retry-After(초). 없거나 이상하면 60초(K-41 9장 재전송 최소 간격) */
@@ -17,6 +17,7 @@ function retryAfterSeconds(error: unknown): number {
  * 프로필 설정의 업무 이메일 알림(K-41 0.5 7~9장).
  * 켜면 PUT 응답의 상태를 바로 보이고, 주소 인증 전이면 그 자리에서 확인 메일 보내기를 보인다.
  * 서버가 보낸 문장(사용할 수 없는 이유, 오류 detail)은 그대로 보이고 화면이 따로 만들지 않는다.
+ * 담당 업무 마감 안내(K-42 4.1)는 서버가 보낸다고 알릴 때만 범위에 넣고, 사용자가 직접 눌러야 동의를 보낸다.
  */
 export default function EmailNotificationSettings({ email }: { email: string }) {
   const [settings, setSettings] = useState<EmailSettings | null>(null);
@@ -63,17 +64,23 @@ export default function EmailNotificationSettings({ email }: { email: string }) 
   }, [waitUntil]);
   const waitLeft = Math.max(0, Math.ceil((waitUntil - now) / 1000));
 
-  const toggle = async (enabled: boolean) => {
+  // 저장. 마감 안내 동의가 거절되면(서버에서 기능을 껐거나 메일이 꺼짐) 서버 detail을 보이고 범위를 다시 읽는다
+  const save = async (enabled: boolean, acceptTaskReminders: boolean) => {
     if (saving) return;
     setSaving(true); setMessage(null);
     const t = begin();
     try {
-      const { data } = await putEmailSettings(enabled);
+      const { data } = await putEmailSettings(enabled, acceptTaskReminders);
       if (current(t)) setSettings(data);
     } catch (e) {
-      if (current(t)) setMessage({ ok: false, text: apiError(e, "이메일 알림 설정을 저장하지 못했습니다.") });
+      if (!current(t)) return;
+      setMessage({ ok: false, text: apiError(e, "이메일 알림 설정을 저장하지 못했습니다.") });
+      const code = (e as { response?: { data?: { code?: string } } })?.response?.data?.code;
+      if (code && TASK_REMINDER_ERROR_CODES.includes(code)) await load();
     } finally { if (alive.current) setSaving(false); }
   };
+  // 켤 때 보이던 범위에 마감 안내가 있었으면 그 범위로 동의한다. 끌 때는 동의 칸을 보내지 않는다
+  const toggle = (enabled: boolean) => save(enabled, enabled && !!settings && emailScope(settings).acceptOnEnable);
 
   const sendVerification = async () => {
     if (sending || waitLeft > 0) return;
@@ -110,6 +117,7 @@ export default function EmailNotificationSettings({ email }: { email: string }) 
     );
   }
   if (!settings) return <p className="text-sm text-bb-text2">이메일 알림 설정을 불러오는 중…</p>;
+  const scope = emailScope(settings);
 
   return (
     <div className="space-y-4">
@@ -119,10 +127,20 @@ export default function EmailNotificationSettings({ email }: { email: string }) 
         <span>
           <span className="block text-sm font-medium text-bb-text">[선택] 팀프로젝트 이메일 알림 받기</span>
           <span id="email-settings-help" className="block text-xs text-bb-text2">
-            업무 결과 확인·최종 제출물 검토 요청을 계정 이메일({email})로 받습니다. 받으려면 이메일 주소 확인이 필요합니다.
+            {scope.scope} 계정 이메일({email})로 받습니다. 받으려면 이메일 주소 확인이 필요합니다.
           </span>
         </span>
       </label>
+
+      {scope.askConsent && (
+        <div data-testid="task-reminder-consent" className="rounded-lg border border-bb-primary/30 bg-bb-primary/5 p-3">
+          <p className="text-sm text-bb-text">담당 업무 마감 안내(마감 전날·당일·다음 날)를 메일로도 받을 수 있습니다. 지금은 위 두 가지 요청만 메일로 받습니다.</p>
+          <button type="button" onClick={() => void save(true, true)} disabled={saving}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-bb-border bg-bb-surface px-3 py-1.5 text-sm text-bb-text hover:border-bb-primary/40 disabled:opacity-50">
+            <Mail size={14} aria-hidden="true" /> {saving ? "저장 중…" : "추가된 마감 안내 받기"}
+          </button>
+        </div>
+      )}
 
       {settings.emailVerified ? (
         <p className="flex items-center gap-1.5 text-sm text-teal-700 dark:text-teal-300">
