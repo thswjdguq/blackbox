@@ -18,8 +18,11 @@ import java.util.stream.Collectors;
  */
 public final class Pseudonyms {
     static final String PREFIX = "구성원";
-    /** 붙여 쓴 번호만 가명이다. 띄어 쓴 "구성원 2명"은 가명이 아니다 */
-    private static final Pattern ALIAS = Pattern.compile(PREFIX + "(\\d+)");
+    /**
+     * "구성원" 뒤에 붙여 쓴 번호. #이 없으면 우리가 붙인 가명이고, #이 있으면 원문에 있던 표기를 #을 하나 더해 보호한 것이다.
+     * 띄어 쓴 "구성원 2명"은 해당하지 않는다
+     */
+    private static final Pattern ALIAS = Pattern.compile(PREFIX + "(#*)(\\d+)");
     /** 한 글자 이름은 다른 낱말 속에서도 맞아 바꾸지 않는다 */
     private static final int MIN_LENGTH = 2;
 
@@ -49,11 +52,12 @@ public final class Pseudonyms {
 
     /**
      * 실명을 가명으로 바꾼다. 글이 JSON이어도 이스케이프된 실명까지 찾고, 가명에는 특수 문자가 없어 JSON이 깨지지 않는다.
-     * 원문에 이미 있던 "구성원N"은 띄어 써서 보낸다. 그래야 응답을 되돌릴 때 실제 사람의 이름으로 바뀌지 않는다
+     * 원문에 이미 있던 "구성원N"(과 "구성원#N")은 #을 하나 더해 보낸다. 되돌릴 때 하나를 빼므로 원문이 글자 그대로 돌아오고,
+     * 실제 사람의 이름으로 바뀌지도 않는다. 회의 결정사항 추출처럼 근거가 원문과 같아야 하는 검사가 깨지지 않는다
      */
     public String mask(String text) {
         if (text == null || realNames == null) return text;
-        String kept = ALIAS.matcher(text).replaceAll(m -> Matcher.quoteReplacement(PREFIX + " " + m.group(1)));
+        String kept = ALIAS.matcher(text).replaceAll(m -> Matcher.quoteReplacement(PREFIX + "#" + m.group(1) + m.group(2)));
         return realNames.matcher(kept).replaceAll(m -> Matcher.quoteReplacement(PREFIX + (forms.get(m.group()) + 1)));
     }
 
@@ -67,12 +71,16 @@ public final class Pseudonyms {
         return restore(text, Pseudonyms::json);
     }
 
-    /** 없는 번호는 그대로 둔다. 모델이 쓴 "구성원9"가 실제 사람을 가리키지 않으면 아무 이름도 붙이지 않는다 */
+    /**
+     * #이 붙은 표기는 #을 하나 빼 원문으로 돌린다. #이 없는 가명 중 없는 번호는 그대로 둔다.
+     * 모델이 쓴 "구성원9"가 실제 사람을 가리키지 않으면 아무 이름도 붙이지 않는다
+     */
     private String restore(String text, Function<String, String> form) {
         if (text == null || names.isEmpty()) return text;
         return ALIAS.matcher(text).replaceAll(m -> {
+            if (!m.group(1).isEmpty()) return Matcher.quoteReplacement(PREFIX + m.group(1).substring(1) + m.group(2));
             int n;
-            try { n = Integer.parseInt(m.group(1)); } catch (NumberFormatException tooLong) { return Matcher.quoteReplacement(m.group()); }
+            try { n = Integer.parseInt(m.group(2)); } catch (NumberFormatException tooLong) { return Matcher.quoteReplacement(m.group()); }
             return Matcher.quoteReplacement(n >= 1 && n <= names.size() ? form.apply(names.get(n - 1)) : m.group());
         });
     }
