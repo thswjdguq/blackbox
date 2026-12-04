@@ -37,6 +37,7 @@ public class EmailDeliveryWorker {
     private final ObjectProvider<EmailNotificationTransport> transports;
     private final String frontendBaseUrl;
     private final Clock clock;
+    private final TaskReminderEmailEligibility reminders;
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicBoolean unavailableReported = new AtomicBoolean();
     private final AtomicBoolean authenticationPaused = new AtomicBoolean();
@@ -46,17 +47,33 @@ public class EmailDeliveryWorker {
             TaskRequestEmailEligibility tasks, ReviewRequestEmailEligibility reviews,
             ObjectProvider<EmailDeliveryAuthorization> authorizations,
             ObjectProvider<EmailNotificationTransport> transports,
-            @Value("${app.frontend-base-url:}") String frontendBaseUrl) {
-        this(settings, deliveries, tasks, reviews, authorizations, transports, frontendBaseUrl, Clock.systemUTC());
+            @Value("${app.frontend-base-url:}") String frontendBaseUrl, TaskReminderEmailEligibility reminders) {
+        this(settings, deliveries, tasks, reviews, authorizations, transports, frontendBaseUrl, Clock.systemUTC(),reminders);
+    }
+
+    public EmailDeliveryWorker(MailNotificationProperties settings, EmailDeliveryRepository deliveries,
+            TaskRequestEmailEligibility tasks, ReviewRequestEmailEligibility reviews,
+            ObjectProvider<EmailDeliveryAuthorization> authorizations,
+            ObjectProvider<EmailNotificationTransport> transports, String frontendBaseUrl) {
+        this(settings,deliveries,tasks,reviews,authorizations,transports,frontendBaseUrl,Clock.systemUTC(),null);
     }
 
     EmailDeliveryWorker(MailNotificationProperties settings, EmailDeliveryRepository deliveries,
             TaskRequestEmailEligibility tasks, ReviewRequestEmailEligibility reviews,
             ObjectProvider<EmailDeliveryAuthorization> authorizations,
             ObjectProvider<EmailNotificationTransport> transports, String frontendBaseUrl, Clock clock) {
+        this(settings,deliveries,tasks,reviews,authorizations,transports,frontendBaseUrl,clock,null);
+    }
+
+    EmailDeliveryWorker(MailNotificationProperties settings, EmailDeliveryRepository deliveries,
+            TaskRequestEmailEligibility tasks, ReviewRequestEmailEligibility reviews,
+            ObjectProvider<EmailDeliveryAuthorization> authorizations,
+            ObjectProvider<EmailNotificationTransport> transports, String frontendBaseUrl, Clock clock,
+            TaskReminderEmailEligibility reminders) {
         this.settings = settings; this.deliveries = deliveries; this.tasks = tasks; this.reviews = reviews;
         this.authorizations = authorizations; this.transports = transports;
         this.frontendBaseUrl = frontendBaseUrl; this.clock = clock;
+        this.reminders=reminders;
     }
 
     @Scheduled(initialDelay = 15_000, fixedDelay = 10_000)
@@ -96,12 +113,15 @@ public class EmailDeliveryWorker {
         String recipient;
         EmailNotificationComposer.Content content;
         try {
+            var notification = snapshot(lease);
+            boolean reminder=TaskReminderSchedule.supports(lease.eventType());
+            if (reminder) TaskReminderEmailEligibility.event(notification);
             var first = authorization.current(lease.recipientId());
             if (!permitted(first, lease, null)) return skip(lease);
-            var notification = snapshot(lease);
             Optional<String> current = switch (lease.eventType()) {
                 case "TASK_COMPLETION_REQUESTED" -> tasks.currentRecipient(notification);
                 case "REVIEW_REQUESTED" -> reviews.currentRecipient(notification);
+                case "TASK_DUE_TOMORROW", "TASK_DUE_TODAY", "TASK_OVERDUE" -> reminders==null ? Optional.empty() : reminders.currentRecipient(notification);
                 default -> Optional.empty();
             };
             if (current.isEmpty() || !permitted(first, lease, current.get())) return skip(lease);
@@ -109,6 +129,7 @@ public class EmailDeliveryWorker {
             content = composer.compose(notification);
             // 권한 조회가 지연되는 동안 수신 설정/인증이 바뀌었을 수 있다.
             if (!enabled() || !permitted(authorization.current(lease.recipientId()), lease, recipient)) return skip(lease);
+            if (reminder && reminders.currentRecipient(notification).filter(recipient::equals).isEmpty()) return skip(lease);
         } catch (DataAccessException failure) {
             logFailure(lease.id(), failure);
             deliveries.complete(lease, RETRY, TEMPORARY_FAILURE, now());

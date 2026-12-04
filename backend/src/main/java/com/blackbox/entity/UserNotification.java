@@ -21,7 +21,8 @@ public class UserNotification {
     private UUID projectId;
     @Column(name = "recipient_id", nullable = false)
     private UUID recipientId;
-    @Column(name = "actor_id", nullable = false)
+    // V42는 자동 마감 세 종류만 null을 허용한다. 사람 행동의 필수 조건은 DB CHECK가 유지한다.
+    @Column(name = "actor_id")
     private UUID actorId;
     @Column(name = "actor_name", nullable = false, length = 100)
     private String actorName;
