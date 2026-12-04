@@ -13,6 +13,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class TaskPriorityNoticePolicyTest {
     private static final UUID TASK = UUID.fromString("11111111-1111-4111-8111-111111111111");
 
+    @Test void onlyPriorityKindsAreAppOnly() {
+        for (Kind kind : Kind.values()) assertTrue(appOnly(kind.name()));
+        for (String type : new String[]{null,"TASK_COMPLETION_REQUESTED","REVIEW_REQUESTED","TASK_DUE_TODAY","TASK_PRIORITY_UNKNOWN"})
+            assertFalse(appOnly(type));
+    }
+
     @ParameterizedTest @CsvSource({
             ",LOW,NONE", ",MEDIUM,NONE", ",HIGH,TASK_PRIORITY_HIGH", ",URGENT,TASK_PRIORITY_URGENT",
             "LOW,MEDIUM,NONE", "LOW,HIGH,TASK_PRIORITY_HIGH", "MEDIUM,HIGH,TASK_PRIORITY_HIGH",
