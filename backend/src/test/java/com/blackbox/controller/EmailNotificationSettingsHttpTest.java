@@ -40,7 +40,7 @@ class EmailNotificationSettingsHttpTest {
         when(store.find(user.getId())).thenReturn(Optional.empty());
         when(store.update(eq(user.getId()), anyBoolean(), anyString(), any())).thenAnswer(call ->
                 EmailNotificationPreferenceStore.Preference.off().transition(call.getArgument(1), call.getArgument(2), call.getArgument(3)));
-        mvc = mvc(new EmailNotificationSettingsService(store, reader));
+        mvc = mvc(new EmailNotificationSettingsService(store, reader, false));
     }
     @AfterEach void clearAccount() { SecurityContextHolder.clearContext(); }
 
