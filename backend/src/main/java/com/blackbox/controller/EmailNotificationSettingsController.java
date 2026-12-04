@@ -25,7 +25,7 @@ public class EmailNotificationSettingsController {
     public EmailNotificationSettingsDtos.View update(@RequestBody EmailNotificationSettingsDtos.Update request,
             @AuthenticationPrincipal User user) {
         UUID id = userId(user);
-        return service.update(id, request.requiredEnabled());
+        return service.update(id, request.requiredEnabled(), request.additionalConsent());
     }
 
     private UUID userId(User user) {
