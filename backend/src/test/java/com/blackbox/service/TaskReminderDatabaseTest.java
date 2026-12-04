@@ -98,6 +98,18 @@ class TaskReminderDatabaseTest {
         assertEquals(Optional.of(t.worker.getEmail()),eligibility(clock,true).currentRecipient(n));
     }
 
+    @Test void fullyNotifiedTasksAreNotLockedAgainButNewAssigneesReenterTheCandidates(){
+        var t=team();scanner.scan();
+        var candidates=tasks.reminderCandidates(NOW.toLocalDate(),null,10_000);
+        assertTrue(candidates.stream().noneMatch(c->c.getId().equals(t.task.getId())));
+        var observed=spy(scanner);observed.scan();
+        verify(observed,never()).publish(t.project.getId(),t.task.getId());
+        tx.executeWithoutResult(s->{var a=new TaskAssignee();a.setTask(em.find(Task.class,t.task.getId()));a.setUser(em.find(User.class,t.leader.getId()));em.persist(a);});
+        assertTrue(tasks.reminderCandidates(NOW.toLocalDate(),null,10_000).stream().anyMatch(c->c.getId().equals(t.task.getId())));
+        scanner.scan();assertEquals(2,count("user_notifications",t));
+        assertTrue(tasks.reminderCandidates(NOW.toLocalDate(),null,10_000).stream().noneMatch(c->c.getId().equals(t.task.getId())));
+    }
+
     @Test void onlyCurrentThreeDateStagesAreScanned(){
         var t=team();tx.executeWithoutResult(s->{
             var p=em.find(Project.class,t.project.getId());var leader=em.find(User.class,t.leader.getId());var worker=em.find(User.class,t.worker.getId());
@@ -105,6 +117,7 @@ class TaskReminderDatabaseTest {
             task(p,leader,worker,NOW.toLocalDate().minusDays(2));task(p,leader,worker,NOW.toLocalDate().plusDays(2));
             task(p,leader,worker,null);done(task(p,leader,worker,NOW.toLocalDate()),leader);task(p,leader,null,NOW.toLocalDate());
         });scanner.scan();assertEquals(3,count("user_notifications",t));assertEquals(3,count("notification_email_outbox",t));
+        assertTrue(tasks.reminderCandidates(NOW.toLocalDate(),null,10_000).stream().noneMatch(c->c.getProjectId().equals(t.project.getId())));
     }
 
     @Test void dateChangesAreNewEventsButReturningToAnOldDateDoesNotRepeat(){

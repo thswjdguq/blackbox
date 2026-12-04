@@ -53,7 +53,8 @@ public class TaskReminderScanner {
         if (schedule.current(new UUID(0,0),today).isEmpty()) return;
         UUID after=null;
         while (true) {
-            var page=tasks.reminderCandidates(today.minusDays(1),today.plusDays(1),after,PAGE_SIZE);
+            // 오늘 단계가 저장되지 않은 현재 담당자가 있는 업무만 잠근다. 잠금 뒤 재확인은 그대로 유지한다.
+            var page=tasks.reminderCandidates(today,after,PAGE_SIZE);
             if (page.isEmpty()) return;
             for (var candidate:page) {
                 try { publish(candidate.getProjectId(),candidate.getId()); }
