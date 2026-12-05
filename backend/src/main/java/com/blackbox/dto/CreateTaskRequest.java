@@ -1,6 +1,7 @@
 package com.blackbox.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -14,7 +15,7 @@ public record CreateTaskRequest(
         @Pattern(regexp = "LOW|MEDIUM|HIGH|URGENT") String priority,
         @Size(max = 30) String tag,
         LocalDate dueDate,
-        List<UUID> assigneeIds,
+        List<@NotNull(message = "담당자 ID는 비워 둘 수 없습니다") UUID> assigneeIds,
         @Pattern(regexp = "TODO|IN_PROGRESS|DONE") String status,
         UUID deliverableId,
         UUID requirementId,

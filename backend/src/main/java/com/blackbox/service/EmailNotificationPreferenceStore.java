@@ -34,14 +34,32 @@ public class EmailNotificationPreferenceStore {
     /** 처음 켜는 동시 요청도 같은 계정 행으로 직렬화한다. 같은 값은 UPDATE하지 않아 DB 트리거의 시각도 보존한다. */
     @Transactional
     public Preference update(UUID userId, boolean enabled, String noticeVersion, OffsetDateTime at) {
+        return update(userId, enabled, noticeVersion, at, false);
+    }
+
+    /** 명시한 추가 동의만 저장하며, 옛 클라이언트나 전체 재활성화로 기존 문구 버전을 내리지 않는다. */
+    @Transactional
+    public Preference updateWithNoticeConfirmation(UUID userId, boolean enabled, String noticeVersion,
+            OffsetDateTime at) {
+        if (!enabled) throw new IllegalArgumentException("추가 동의에는 수신 설정 켜짐이 필요합니다.");
+        return update(userId, enabled, noticeVersion, at, true);
+    }
+
+    private Preference update(UUID userId, boolean enabled, String noticeVersion, OffsetDateTime at,
+            boolean confirmNotice) {
         if (jdbc.query("SELECT id FROM users WHERE id=? FOR UPDATE", (rs, row) -> rs.getObject(1, UUID.class),
                 Objects.requireNonNull(userId)).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "로그인 정보를 다시 확인해 주세요.");
         }
         var existing = find(userId);
         var previous = existing.orElseGet(Preference::off);
-        if (previous.enabled() == enabled) return previous;
-        var next = previous.transition(enabled, noticeVersion, at);
+        // 옛 설정 API가 끄고 다시 켜도 이미 확인한 K-42 범위를 K-41로 되돌리지 않는다.
+        boolean keepExpanded = TaskReminderConsentPolicy.NOTICE_VERSION.equals(previous.noticeVersion());
+        String version = keepExpanded && !confirmNotice && previous.noticeVersion() != null
+                ? previous.noticeVersion() : noticeVersion;
+        var next = previous.transition(enabled, version, at);
+        if (confirmNotice) next = next.confirmNotice(noticeVersion, at);
+        if (next.equals(previous)) return previous;
         // V40 UPDATE 트리거가 updated_at을 정하므로 Java 예상 값 대신 저장된 행을 돌려준다.
         if (existing.isEmpty()) {
             return jdbc.queryForObject("INSERT INTO email_notification_preferences(user_id," + COLUMNS
@@ -63,6 +81,13 @@ public class EmailNotificationPreferenceStore {
             if (nextEnabled && (version == null || version.isBlank())) throw new IllegalArgumentException("동의 문구 버전이 필요합니다.");
             return new Preference(nextEnabled, nextEnabled ? version : noticeVersion,
                     nextEnabled ? changed : enabledAt, nextEnabled ? disabledAt : changed, changed);
+        }
+
+        public Preference confirmNotice(String version, OffsetDateTime at) {
+            if (!enabled || version == null || version.isBlank()) throw new IllegalArgumentException("수신 설정과 동의 문구 버전이 필요합니다.");
+            if (Objects.equals(noticeVersion, version)) return this;
+            OffsetDateTime changed = Objects.requireNonNull(at).withOffsetSameInstant(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS);
+            return new Preference(true, version, enabledAt, disabledAt, changed);
         }
     }
 }

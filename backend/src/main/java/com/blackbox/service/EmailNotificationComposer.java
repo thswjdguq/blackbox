@@ -38,7 +38,10 @@ public final class EmailNotificationComposer {
     public Content compose(UserNotification notification) {
         Objects.requireNonNull(notification);
         Objects.requireNonNull(notification.getProjectId(), "프로젝트 id가 필요합니다.");
-        if ("TASK_COMPLETION_REQUESTED".equals(notification.getType())) {
+        boolean reminder=TaskReminderSchedule.supports(notification.getType());
+        if (reminder) {
+            TaskReminderEmailEligibility.event(notification);
+        } else if ("TASK_COMPLETION_REQUESTED".equals(notification.getType())) {
             Objects.requireNonNull(notification.getTaskId(), "업무 id가 필요합니다.");
         } else if ("REVIEW_REQUESTED".equals(notification.getType())) {
             Objects.requireNonNull(notification.getReviewId(), "검토 회차 id가 필요합니다.");
@@ -49,6 +52,7 @@ public final class EmailNotificationComposer {
         URI target = origin.resolve(presentation.path());
         return new Content("[Team Blackbox] " + presentation.label() + " · " + presentation.title(),
                 presentation.message() + "\n\nTeam Blackbox에 로그인한 뒤 내용을 확인해 주세요.\n" + target
-                        + "\n\n이 메일은 확인 요청 안내이며, 업무 완료나 최종 승인을 뜻하지 않습니다.", target);
+                        + (reminder ? "\n\n이 메일은 업무 기한 안내이며, 업무 완료나 최종 승인을 뜻하지 않습니다."
+                                    : "\n\n이 메일은 확인 요청 안내이며, 업무 완료나 최종 승인을 뜻하지 않습니다."), target);
     }
 }

@@ -109,7 +109,7 @@ class EmailNotificationSettingsServiceTest {
     }
 
     private EmailNotificationSettingsService service(EmailNotificationPreferenceStore value, EmailNotificationVerificationReader verification) {
-        return new EmailNotificationSettingsService(value, verification, clock);
+        return new EmailNotificationSettingsService(value, verification, clock, false);
     }
 
     private EmailNotificationVerificationReader.Status status(OffsetDateTime verifiedAt, boolean available, String reason) {

@@ -14,6 +14,8 @@ public final class NotificationPresentationFactory {
     private static Wording review(String label, String sentence) { return new Wording(label, sentence, Kind.DELIVERABLE_REVIEW); }
     private static final Map<String, Wording> WORDING = Map.ofEntries(
             Map.entry("TASK_ASSIGNED", task("업무 배정", "%s님이 ‘%s’ 업무를 배정했습니다.")),
+            Map.entry("TASK_PRIORITY_HIGH", task("높은 우선순위 업무", "%s님이 ‘%s’ 업무를 높은 우선순위로 지정했습니다.")),
+            Map.entry("TASK_PRIORITY_URGENT", task("긴급 업무", "%s님이 ‘%s’ 업무를 긴급 우선순위로 지정했습니다.")),
             Map.entry("TASK_FILE_UPLOADED", task("결과 파일 등록", "%s님이 ‘%s’ 업무에 결과 파일을 등록했습니다.")),
             Map.entry("TASK_COMPLETION_REQUESTED", task("업무 결과 확인 요청", "%s님이 ‘%s’ 업무의 결과 확인을 요청했습니다.")),
             Map.entry("TASK_REVISION_REQUESTED", task("보완 요청", "%s님이 ‘%s’ 업무의 보완을 요청했습니다.")),
@@ -47,6 +49,27 @@ public final class NotificationPresentationFactory {
         } else {
             target = new Target(Kind.UNKNOWN, null, null, null, null, null, null);
             path = null;
+        }
+        if (TaskReminderSchedule.supports(notification.getType())) {
+            try {
+                var event=TaskReminderSchedule.Event.parse(notification.getEventKey());
+                if (!event.kind().name().equals(notification.getType()) || !event.taskId().equals(notification.getTaskId()) || kind!=Kind.TASK)
+                    throw new IllegalArgumentException("마감 대상 불일치");
+                String label=switch(event.kind()) {
+                    case TASK_DUE_TOMORROW -> "업무 마감 전날";
+                    case TASK_DUE_TODAY -> "오늘 마감 업무";
+                    case TASK_OVERDUE -> "업무 기한 초과";
+                };
+                String message=switch(event.kind()) {
+                    case TASK_DUE_TOMORROW -> "‘"+title+"’ 업무의 마감일은 "+event.dueDate()+"입니다. 마감 하루 전 안내입니다.";
+                    case TASK_DUE_TODAY -> "‘"+title+"’ 업무의 마감일은 "+event.dueDate()+"입니다. 마감 당일 안내입니다.";
+                    case TASK_OVERDUE -> "‘"+title+"’ 업무의 마감일("+event.dueDate()+")이 지났습니다.";
+                };
+                return new NotificationPresentation(label,title,message,target,path);
+            } catch (IllegalArgumentException invalid) {
+                return new NotificationPresentation("업무 기한 안내",title,"기한 안내 기록을 확인할 수 없습니다.",
+                        new Target(Kind.UNKNOWN,null,null,null,null,null,null),null);
+            }
         }
         String label = wording == null ? "새 소식" : wording.label();
         String message = wording == null ? "‘" + title + "’ 관련 새 소식이 있습니다."
