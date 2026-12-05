@@ -4,6 +4,9 @@ import com.blackbox.entity.*;
 import com.blackbox.exception.ForbiddenException;
 import com.blackbox.exception.NotFoundException;
 import com.blackbox.repository.*;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -20,17 +23,20 @@ class ScoreAlertAccessTest {
     final ProjectAccessChecker access = new ProjectAccessChecker(projects, members);
     final ContributionScoreRepository scores = mock(ContributionScoreRepository.class);
     final AlertRepository alerts = mock(AlertRepository.class);
+    final EntityManager em = mock(EntityManager.class);
     final AlertService alertService = new AlertService(alerts, mock(ScoreRecentActivityReader.class),
             projects, members, scores, mock(DiscordNotificationService.class), access, mock(ScoreReviewActivityReader.class));
     final ScoreService scoreService = new ScoreService(projects, members, scores,
             mock(MeetingRepository.class), mock(MeetingAttendeeRepository.class),
-            mock(TaskAssigneeRepository.class), mock(ScoreSnapshotService.class), alertService, access);
+            mock(TaskAssigneeRepository.class), mock(ScoreSnapshotService.class), alertService, access,
+            em, mock(PlatformTransactionManager.class));
     final Project project = new Project();
     final User actor = new User();
     final Alert alert = new Alert();
 
     @BeforeEach void setup() {
         project.setId(UUID.randomUUID());
+        when(em.find(Project.class, project.getId(), LockModeType.PESSIMISTIC_WRITE)).thenReturn(project);
         actor.setId(UUID.randomUUID());
         alert.setId(UUID.randomUUID());
         alert.setProject(project);

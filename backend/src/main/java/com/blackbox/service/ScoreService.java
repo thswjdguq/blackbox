@@ -3,11 +3,16 @@ package com.blackbox.service;
 import com.blackbox.dto.ScoreResponse;
 import com.blackbox.entity.*;
 import com.blackbox.repository.*;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -29,6 +34,8 @@ public class ScoreService {
     private final ScoreSnapshotService       snapshots;
     private final AlertService               alertService;
     private final ProjectAccessChecker      accessChecker;
+    private final EntityManager             entityManager;
+    private final TransactionTemplate       projectTransaction;
 
     public ScoreService(ProjectRepository projectRepository,
                         ProjectMemberRepository projectMemberRepository,
@@ -38,7 +45,9 @@ public class ScoreService {
                         TaskAssigneeRepository taskAssigneeRepository,
                         ScoreSnapshotService snapshots,
                         AlertService alertService,
-                        ProjectAccessChecker accessChecker) {
+                        ProjectAccessChecker accessChecker,
+                        EntityManager entityManager,
+                        PlatformTransactionManager transactionManager) {
         this.projectRepository       = projectRepository;
         this.projectMemberRepository = projectMemberRepository;
         this.scoreRepository         = scoreRepository;
@@ -48,17 +57,20 @@ public class ScoreService {
         this.snapshots               = snapshots;
         this.alertService            = alertService;
         this.accessChecker           = accessChecker;
+        this.entityManager           = entityManager;
+        this.projectTransaction      = new TransactionTemplate(transactionManager);
+        this.projectTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     // ── 전체 프로젝트 일괄 재계산 (스케줄러 호출) ────────────────────────
 
-    @Transactional
     public void recalculateAll() {
         List<Project> projects = projectRepository.findAll();
         for (Project p : projects) {
             if (p.isArchived()) continue;
             try {
-                recalculate(p);
+                // 실패는 이 프로젝트의 트랜잭션 밖에서 잡아 다음 프로젝트의 저장을 보장한다.
+                projectTransaction.executeWithoutResult(status -> recalculate(p.getId()));
             } catch (Exception e) {
                 log.error("Score recalculation failed for project {}: {}", p.getId(), e.getMessage());
             }
@@ -72,7 +84,9 @@ public class ScoreService {
         Project project = accessChecker.getProject(projectId);
         // HTTP 요청은 참여·쓰기 권한을 먼저 확인한다. 내부 스케줄러 경로와 구별한다.
         accessChecker.requireContributor(project, user);
-        return recalculate(project);
+        Project locked = lockProject(project.getId());
+        accessChecker.requireContributor(locked, user);
+        return calculate(locked);
     }
 
     /** 내부 스케줄러·업무 이벤트 전용. HTTP 요청은 사용자 인자를 받는 메서드를 사용한다. */
@@ -84,7 +98,20 @@ public class ScoreService {
     }
 
     @Transactional
-    public List<ScoreResponse> recalculate(Project project) {
+    public List<ScoreResponse> recalculate(Project candidate) {
+        return calculate(lockProject(candidate.getId()));
+    }
+
+    private Project lockProject(UUID projectId) {
+        // 업무 쓰기와 같은 프로젝트 행을 먼저 잠근다. 첫 점수 행이 없는 경우도 직렬화한다.
+        Project project = entityManager.find(Project.class, projectId, LockModeType.PESSIMISTIC_WRITE);
+        if (project == null) throw new IllegalArgumentException("프로젝트 없음: " + projectId);
+        // 잠금을 기다리기 전 읽은 엔티티가 영속성 컨텍스트에 있을 수 있다(K-60 보관 재확인).
+        entityManager.refresh(project);
+        return project;
+    }
+
+    private List<ScoreResponse> calculate(Project project) {
         // 정기 실행 외 커밋 후 비동기 진입도 보관 뒤에는 점수·경보를 저장하지 않는다(K-60).
         if (project.isArchived()) return List.of();
         // 조회에서만 숨기지 않고 계산과 저장도 현재 팀장·팀원으로 한정한다. 옛 관찰자 기록은 삭제하지 않는다.
