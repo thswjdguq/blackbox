@@ -57,8 +57,20 @@ public final class Pseudonyms {
      */
     public String mask(String text) {
         if (text == null || realNames == null) return text;
-        String kept = ALIAS.matcher(text).replaceAll(m -> Matcher.quoteReplacement(PREFIX + "#" + m.group(1) + m.group(2)));
-        return realNames.matcher(kept).replaceAll(m -> Matcher.quoteReplacement(PREFIX + (forms.get(m.group()) + 1)));
+        return names(ALIAS.matcher(text).replaceAll(m -> Matcher.quoteReplacement(PREFIX + "#" + m.group(1) + m.group(2))));
+    }
+
+    /**
+     * 서버가 쓴 지시문용. 이름만 가명으로 바꾸고 "구성원N" 표기는 보호하지 않는다.
+     * 지시문의 "구성원1"은 가명 형식을 알려 주는 예시라서, #을 붙여 보내면 모델이 "구성원#3"처럼 따라 써 실명으로 돌아오지 않는다
+     */
+    public String maskInstructions(String text) {
+        if (text == null || realNames == null) return text;
+        return names(text);
+    }
+
+    private String names(String text) {
+        return realNames.matcher(text).replaceAll(m -> Matcher.quoteReplacement(PREFIX + (forms.get(m.group()) + 1)));
     }
 
     /** 글로 쓸 응답(화면의 글, 회의록 요약)의 가명을 실명으로 되돌린다 */
