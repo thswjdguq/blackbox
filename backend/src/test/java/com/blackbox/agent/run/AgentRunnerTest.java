@@ -7,6 +7,7 @@ import com.blackbox.agent.proposal.DocumentOutlineKind;
 import com.blackbox.agent.proposal.ProposalService;
 import com.blackbox.agent.skill.*;
 import com.blackbox.agent.tool.AgentTool;
+import com.blackbox.agent.tool.GetProjectTool;
 import com.blackbox.agent.tool.ListDeliverablesTool;
 import com.blackbox.entity.*;
 import com.blackbox.dto.BriefDtos;
@@ -43,6 +44,7 @@ import java.util.regex.Pattern;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 /** 실행기를 정해진 답을 돌려주는 가짜 모델과 실제 DB로 본다(K-30 12장). */
@@ -228,6 +230,75 @@ class AgentRunnerTest {
         assertEquals("error AI 응답을 받지 못했습니다. 다시 시도해주세요", events.seen.get(events.seen.size() - 1));
         assertTrue(events.seen.stream().noneMatch(e -> e.startsWith("text")), "늦은 답은 내보내지 않는다: " + events.seen);
         assertEquals(AgentRun.Status.FAILED, runs.findById(started.run().getId()).orElseThrow().getStatus());
+    }
+
+    @Test void memberNamesLeaveOnlyAsPseudonymsAndComeBackInTheAnswer() throws Exception {
+        // K-30 0.13 5장: 지시문·자료·도구 결과에 멤버 실명이 없고, 답의 가명은 실명으로 돌아온다
+        List<String> toolOutputs = new ArrayList<>();
+        doAnswer(call -> {
+            guides.add(call.getArgument(0)); materials.add(call.getArgument(1));
+            List<AgentTool> tools = call.getArgument(2);
+            tools.stream().filter(t -> t.name().equals(GetProjectTool.NAME)).findFirst().ifPresent(t -> toolOutputs.add(t.call("{}")));
+            return answers.remove();
+        }).when(model).generate(any(), any(), any());
+        answers.add("구성원1님과 구성원2님이 참여하고 있습니다. 구성원 2명입니다.");
+
+        Recorder events = run(member, AskSkill.NAME, "{\"question\":\"김팀장과 이팀원 중 누가 바빠?\"}");
+
+        String sent = guides.get(0) + materials.get(0) + String.join("", toolOutputs);
+        for (String name : List.of("김팀장", "이팀원", "최교수")) assertFalse(sent.contains(name), name + ": " + sent);
+        // 지시문의 가명 예시는 #을 붙이지 않고 그대로 보낸다. 붙이면 모델이 "구성원#3"으로 따라 써 실명으로 돌아오지 않았다(실제 모델 확인)
+        assertTrue(guides.get(0).contains("\"구성원1\", \"구성원2\"처럼") && !guides.get(0).contains("구성원#"), guides.get(0));
+        assertTrue(materials.get(0).contains("구성원1과 구성원2 중"), materials.get(0));
+        assertTrue(toolOutputs.get(0).contains("구성원3"), "멤버 목록도 가명이다: " + toolOutputs.get(0));
+        // 이름 순서로 번호가 붙는다(김팀장 1, 이팀원 2, 최교수 3). 띄어 쓴 수량은 그대로다
+        assertTrue(events.seen.contains("text 김팀장님과 이팀원님이 참여하고 있습니다. 구성원 2명입니다."), events.seen.toString());
+    }
+
+    @Test void aRepairCallSendsOnlyPseudonymsAndCardsKeepRealNames() throws Exception {
+        // 형식을 다시 요청할 때 앞의 답이 다시 나간다. 실명으로 되돌린 그 답도 가명으로 나가야 한다
+        answers.add("구성원2님에게 맡길 업무입니다");
+        answers.add("{\"text\":\"\",\"proposals\":[{\"kind\":\"TASKS\",\"title\":\"구성원2 검토\",\"rationale\":\"구성원1 요청\",\"content\":"
+                + "{\"tasks\":[{\"title\":\"구성원2 초안 확인\",\"requirementId\":\"" + requirement.getId() + "\"}]}}]}");
+
+        Recorder events = run(member, BreakDownTasksSkill.NAME, "{\"deliverableId\":\"" + report.getId() + "\"}");
+
+        assertEquals("done 1", events.seen.get(events.seen.size() - 1), events.seen.toString());
+        assertEquals(2, materials.size());
+        assertTrue(materials.get(1).contains("구성원2님에게") && !materials.get(1).contains("이팀원"), materials.get(1));
+        AgentProposal card = proposals.findByProjectOrderByCreatedAtDesc(project, Limit.of(1)).get(0);
+        assertEquals("이팀원 검토", card.getTitle());
+        assertEquals("김팀장 요청", card.getRationale());
+        assertEquals("이팀원 초안 확인", card.getContent().path("tasks").get(0).path("title").asString());
+    }
+
+    @Test void aQuotedNameAndAnAliasLikeWordSurviveTheRoundTrip() throws Exception {
+        // #273 B 리뷰: 따옴표가 든 이름은 JSON 도구 결과에서도 가명이 되고, 카드에 되돌려도 JSON이 깨지지 않는다.
+        // 원문의 "구성원1"은 #을 붙여 보내고 원문 그대로 돌아온다. 이름 순서는 김"민지 1, 김팀장 2, 이팀원 3, 최교수 4다
+        User quoted = data.user("김\"민지");
+        data.join(project, quoted, "MEMBER");
+        List<String> toolOutputs = new ArrayList<>();
+        doAnswer(call -> {
+            materials.add(call.getArgument(1));
+            List<AgentTool> tools = call.getArgument(2);
+            tools.stream().filter(t -> t.name().equals(GetProjectTool.NAME)).findFirst().ifPresent(t -> toolOutputs.add(t.call("{}")));
+            return answers.remove();
+        }).when(model).generate(any(), any(), any());
+        answers.add("구성원1님은 구성원#1의 설문을 정리했습니다.");
+
+        Recorder asked = run(member, AskSkill.NAME, "{\"question\":\"구성원1의 설문을 김\\\"민지가 정리했나?\"}");
+
+        assertTrue(materials.get(0).contains("구성원#1의 설문을 구성원1가 정리했나?"), materials.get(0));
+        assertFalse(toolOutputs.get(0).contains("민지"), "JSON 도구 결과의 이스케이프된 이름도 가명이다: " + toolOutputs.get(0));
+        assertTrue(asked.seen.contains("text 김\"민지님은 구성원1의 설문을 정리했습니다."), asked.seen.toString());
+
+        answers.add("{\"text\":\"\",\"proposals\":[{\"kind\":\"TASKS\",\"title\":\"구성원1 검토\",\"rationale\":\"요구사항에서\",\"content\":"
+                + "{\"tasks\":[{\"title\":\"구성원1 초안 확인\",\"requirementId\":\"" + requirement.getId() + "\"}]}}]}");
+        Recorder carded = run(member, BreakDownTasksSkill.NAME, "{\"deliverableId\":\"" + report.getId() + "\"}");
+        assertEquals("done 1", carded.seen.get(carded.seen.size() - 1), carded.seen.toString());
+        AgentProposal card = proposals.findByProjectOrderByCreatedAtDesc(project, Limit.of(1)).get(0);
+        assertEquals("김\"민지 검토", card.getTitle());
+        assertEquals("김\"민지 초안 확인", card.getContent().path("tasks").get(0).path("title").asString());
     }
 
     @Test void tasksAreTiedToTheChosenDeliverable() throws Exception {

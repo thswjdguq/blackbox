@@ -57,7 +57,7 @@ class MeetingWriteAccessTest {
         verifyNoInteractions(ai, notion, notifier);
     }
     @Test void contributorCanSummarizeAndStoreNotionInfo() {
-        membership.setRole("MEMBER"); when(ai.summarizeMeeting(anyString(), any(), any(), any())).thenReturn("합성 요약");
+        membership.setRole("MEMBER"); when(ai.summarizeMeeting(any(), anyString(), any(), any(), any())).thenReturn("합성 요약");
         assertNotNull(controller.summarizeMeeting(project.getId(), meeting.getId(), user).getBody());
         assertEquals("합성 요약", meeting.getAiSummary());
         service.saveNotionInfo(project.getId(), meeting.getId(), "synthetic-page", user);

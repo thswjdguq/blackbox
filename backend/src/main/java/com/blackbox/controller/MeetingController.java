@@ -103,7 +103,7 @@ public class MeetingController {
             @PathVariable UUID meetingId,
             @AuthenticationPrincipal User user) {
         Meeting meeting = meetingService.getRawMeeting(projectId, meetingId, user);
-        String summary = aiService.summarizeMeeting(
+        String summary = aiService.summarizeMeeting(projectId,
                 meeting.getTitle(), meeting.getPurpose(), meeting.getNotes(), meeting.getDecisions());
         meetingService.saveAiSummary(projectId, meetingId, summary, user);
         return ResponseEntity.ok(new AiSummaryResponse(summary));
@@ -115,7 +115,7 @@ public class MeetingController {
             @PathVariable UUID meetingId,
             @AuthenticationPrincipal User user) {
         MeetingResponse meeting = meetingService.getMeeting(projectId, meetingId, user);
-        List<ActionItemDto> items = aiService.extractStructuredActionItems(meeting.notes(), meeting.decisions(), meeting.meetingDate());
+        List<ActionItemDto> items = aiService.extractStructuredActionItems(projectId, meeting.notes(), meeting.decisions(), meeting.meetingDate());
         return ResponseEntity.ok(new AiActionItemsResponse(items));
     }
 

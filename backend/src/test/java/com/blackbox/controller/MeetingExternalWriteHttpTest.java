@@ -45,7 +45,7 @@ class MeetingExternalWriteHttpTest {
     @Test void contributorCanSaveAiSummaryThroughRealHttpAndDatabase() throws Exception {
         var leader = user(em, "합성 팀장"); var contributor = user(em, "합성 팀원"); var p = project(em, leader);
         member(em, p, leader, "LEADER"); member(em, p, contributor, "MEMBER"); var meeting = meeting(p, leader);
-        when(ai.summarizeMeeting(any(), any(), any(), any())).thenReturn("합성 요약");
+        when(ai.summarizeMeeting(any(), any(), any(), any(), any())).thenReturn("합성 요약");
         assertEquals(200, call(post("/api/projects/" + p.getId() + "/meetings/" + meeting.getId() + "/ai/summarize"), contributor));
         em.flush(); em.refresh(meeting); assertEquals("합성 요약", meeting.getAiSummary());
     }

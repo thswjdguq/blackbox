@@ -7,6 +7,9 @@ import com.blackbox.agent.AgentRun;
 import com.blackbox.agent.AgentRunRepository;
 import com.blackbox.agent.model.AgentModel;
 import com.blackbox.agent.model.AgentModelException;
+import com.blackbox.agent.model.PseudonymousModel;
+import com.blackbox.service.ProjectPeopleNames;
+import com.blackbox.service.Pseudonyms;
 import com.blackbox.agent.proposal.ProposalKind;
 import com.blackbox.agent.proposal.ProposalKinds;
 import com.blackbox.agent.proposal.ProposalService;
@@ -59,15 +62,16 @@ public class AgentRunner {
     private final ProjectAccessChecker access;
     private final AgentProperties properties;
     private final ObjectMapper json;
+    private final ProjectPeopleNames people;
 
     public AgentRunner(List<AgentSkill> skills, ProposalKinds kinds, AgentInstructions instructions, AgentToolbox toolbox,
                        AgentModel model, AgentRunRepository runs, AgentProposalRepository proposals,
-                       ProjectAccessChecker access, AgentProperties properties, ObjectMapper json) {
+                       ProjectAccessChecker access, AgentProperties properties, ObjectMapper json, ProjectPeopleNames people) {
         // 이름이 겹치면 서버가 뜰 때 실패한다. 순서(@Order)는 화면에 보이는 순서다
         this.skills = skills.stream().collect(Collectors.toMap(AgentSkill::name, Function.identity(),
                 (a, b) -> { throw new IllegalStateException("실행 종류의 이름이 겹칩니다: " + a.name()); }, LinkedHashMap::new));
         this.kinds = kinds; this.instructions = instructions; this.toolbox = toolbox; this.model = model;
-        this.runs = runs; this.proposals = proposals; this.access = access; this.properties = properties; this.json = json;
+        this.runs = runs; this.proposals = proposals; this.access = access; this.properties = properties; this.json = json; this.people = people;
     }
 
     public Collection<AgentSkill> skills() { return skills.values(); }
@@ -149,20 +153,26 @@ public class AgentRunner {
         JsonNode input = begun.input();
         // 안내문과 질문은 자료로만 넘긴다. 그 안의 지시는 따르지 않게 공통 지시문이 막는다
         String material = instructions.material(begun.material() != null ? begun.material() : p.material());
+        // 구성원 실명은 모델로 보내지 않는다. 이 실행의 모든 호출이 같은 가명을 쓴다(K-30 5장).
+        // 응답은 가명인 채로 받아, 글로 보낼 때와 JSON으로 읽을 때 각각 맞는 모양으로 되돌린다
+        Pseudonyms names = people.of(projectId);
+        AgentModel model = new PseudonymousModel(this.model, names);
 
         String answer = model.generate(guide, material, toolbox.bind(projectId, user, p.skill().tools(), events::step));
         requireInTime(p);
         if (allowedKinds.isEmpty()) {
-            events.text(answer);
+            events.text(names.unmask(answer));
             return List.of();
         }
 
-        Answer read = read(answer, p, input, allowedKinds);
+        Answer read = read(names.unmaskJson(answer), p, input, allowedKinds);
         if (!read.problems().isEmpty()) {
             // 한 번만 다시 요청한다(K-30 6장). 기록은 다시 조회하지 않고 형식만 고치게 한다.
             // 다시 요청한 호출이 실패하면 무엇이 틀렸는지 남지 않으므로 먼저 적는다. 문제 목록은 칸 이름·규칙·기록 id뿐이고 사용자 글은 없다
             log.info("에이전트 응답 형식 다시 요청 run={} skill={} 문제={}", p.run().getId(), p.skill().name(), read.problems());
-            read = read(model.generate(guide, instructions.repair(material, answer, read.problems()), List.of()), p, input, allowedKinds);
+            // 앞의 응답은 실명으로 되돌려 넘긴다. 경계가 다시 가명으로 바꾸므로, 그 가명을 원문에 있던 표기로 오인해 보호하지 않는다
+            String previous = names.unmask(answer);
+            read = read(names.unmaskJson(model.generate(guide, instructions.repair(material, previous, read.problems()), List.of())), p, input, allowedKinds);
             requireInTime(p);
             if (!read.problems().isEmpty()) throw new IllegalStateException("형식에 맞지 않는 응답: " + read.problems());
         }
