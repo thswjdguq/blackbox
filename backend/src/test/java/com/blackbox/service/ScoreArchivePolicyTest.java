@@ -2,6 +2,9 @@ package com.blackbox.service;
 
 import com.blackbox.entity.Project;
 import com.blackbox.repository.*;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.junit.jupiter.api.Test;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -19,8 +22,9 @@ class ScoreArchivePolicyTest {
     final TaskAssigneeRepository tasks = mock(TaskAssigneeRepository.class);
     final ScoreSnapshotService snapshots = mock(ScoreSnapshotService.class);
     final AlertService alerts = mock(AlertService.class);
+    final EntityManager em = mock(EntityManager.class);
     final ScoreService service = new ScoreService(projects, members, scores, meetings, attendance, tasks, snapshots, alerts,
-            new ProjectAccessChecker(projects, members));
+            new ProjectAccessChecker(projects, members), em, mock(PlatformTransactionManager.class));
 
     @Test void archivedProjectDoesNotReadInputsOrWriteScoresAndAlerts() {
         assertTrue(service.recalculate(project(true)).isEmpty());
@@ -54,6 +58,8 @@ class ScoreArchivePolicyTest {
 
     private Project project(boolean archived) {
         Project p = new Project(); p.setId(UUID.randomUUID());
+        when(projects.findById(p.getId())).thenReturn(Optional.of(p));
+        when(em.find(Project.class, p.getId(), LockModeType.PESSIMISTIC_WRITE)).thenReturn(p);
         if (archived) p.setArchivedAt(OffsetDateTime.now());
         return p;
     }
