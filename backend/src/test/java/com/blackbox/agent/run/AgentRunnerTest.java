@@ -247,6 +247,8 @@ class AgentRunnerTest {
 
         String sent = guides.get(0) + materials.get(0) + String.join("", toolOutputs);
         for (String name : List.of("김팀장", "이팀원", "최교수")) assertFalse(sent.contains(name), name + ": " + sent);
+        // 지시문의 가명 예시는 #을 붙이지 않고 그대로 보낸다. 붙이면 모델이 "구성원#3"으로 따라 써 실명으로 돌아오지 않았다(실제 모델 확인)
+        assertTrue(guides.get(0).contains("\"구성원1\", \"구성원2\"처럼") && !guides.get(0).contains("구성원#"), guides.get(0));
         assertTrue(materials.get(0).contains("구성원1과 구성원2 중"), materials.get(0));
         assertTrue(toolOutputs.get(0).contains("구성원3"), "멤버 목록도 가명이다: " + toolOutputs.get(0));
         // 이름 순서로 번호가 붙는다(김팀장 1, 이팀원 2, 최교수 3). 띄어 쓴 수량은 그대로다

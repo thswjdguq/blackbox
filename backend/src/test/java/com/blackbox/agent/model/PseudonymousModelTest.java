@@ -46,6 +46,11 @@ class PseudonymousModelTest {
         assertEquals(source, one.unmaskJson(sent));
     }
 
+    @Test void instructionsKeepTheAliasExampleAndOnlyNamesChange() {
+        // 지시문은 서버가 쓴 글이다. 가명 형식의 예시를 원문 표기로 보호하지 않고, 이름만 바꾼다
+        assertEquals("가명은 \"구성원1\"처럼 쓴다. 구성원2를 언급하지 마라", names.maskInstructions("가명은 \"구성원1\"처럼 쓴다. 김팀장를 언급하지 마라"));
+    }
+
     @Test void theModelSeesOnlyPseudonymsAndTheCallerRestoresTheAnswer() {
         List<String> sent = new ArrayList<>();
         AgentModel fake = new AgentModel() {
