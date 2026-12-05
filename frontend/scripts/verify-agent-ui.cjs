@@ -51,6 +51,8 @@ async function main(){
   let html=renderComponent('@/components/agent/AgentDock',{}, {...before,open:true,status:{},statusErrors:{[project]:'연결 확인 실패'}});
   assert.ok(html.includes('지금은 AI 실행을 사용할 수 없습니다'));assert.ok(!html.includes('id="agent-question"'));
   html=renderComponent('@/components/agent/AgentDock',{}, {...before,open:true});assert.ok(html.includes('id="agent-question"'));assert.ok(html.includes('지금 상태 살펴보기'));
+  // K-30 0.13 9장: 보내는 기록 안내(회의록·경보·참여 수준·입력 글). 가명 처리 문장은 구현 전이라 아직 없다
+  assert.ok(html.includes('data-testid="agent-data-notice"')&&html.includes('회의록 앞부분')&&html.includes('참여 수준')&&html.includes('입력한 질문과 과제 안내문'));assert.ok(!html.includes('가명'));
   const p={id:'proposal',kind:'TASKS',status:'PENDING',title:'조사 업무',rationale:'필수 요구사항 연결',edited:false,requestedBy:{userId:task,name:'메시'},createdAt:'2026-10-13T00:00:00Z',decision:null,results:null,content:{deliverableId:task,tasks:[{title:'출처 조사',completionCriteria:'출처 3개',dueDate:null,requirementId:null}]}};
   html=renderComponent('@/components/agent/ProposalCard',{projectId:project,proposal:p,status,defaultOpen:true,onNavigate:()=>{}},before);
   assert.ok(!html.includes('채택 — 업무'));assert.ok(!html.includes('고치기'));assert.ok(html.includes('조사 업무'));

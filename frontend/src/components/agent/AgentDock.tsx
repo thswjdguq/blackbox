@@ -422,8 +422,18 @@ export default function AgentDock() {
           </form>
         )}
         <p className="mt-2 text-xs leading-relaxed text-bb-text2">
-          프로젝트 기록(이름, 역할, 최종 제출물·업무 내용)이 외부 AI 모델로 전송됩니다. 답은 새로 고치면 사라지고 제안은 남습니다.
+          프로젝트 기록과 입력한 질문·안내문이 외부 AI 모델로 전송됩니다. 답은 새로 고치면 사라지고 제안은 남습니다.
         </p>
+        {/* K-30 0.13 9장: 실제로 나가는 기록. 구성원 이름 가명 처리 문장은 그 구현이 병합된 뒤에 더한다 */}
+        <details data-testid="agent-data-notice" className="mt-1 text-xs leading-relaxed text-bb-text2">
+          <summary className="cursor-pointer select-none hover:text-bb-text">보내는 기록 자세히</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            <li>팀원 이름·역할, 최종 제출물·요구사항, 업무, 경보, 참여 수준</li>
+            <li>회의와 회의록 앞부분. 문서 목차·초안뿐 아니라 물어보기·상태 살펴보기에서도 나갈 수 있습니다</li>
+            <li>입력한 질문과 과제 안내문</li>
+            <li>글 속에 직접 적은 이름·연락처 같은 개인정보도 그대로 나갈 수 있습니다</li>
+          </ul>
+        </details>
       </footer>
     </aside>
   );
