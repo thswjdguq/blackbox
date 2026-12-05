@@ -40,7 +40,7 @@ class MeetingOutcomeServiceTest {
     }
     @Test void extractsGroundedProposalsWithoutSaving() {
         role("MEMBER"); notes(notes);
-        when(ai.rawCall(anyString(), eq(3500))).thenReturn("""
+        when(ai.rawCall(any(), anyString(), eq(3500))).thenReturn("""
                 {"decisions":[{"text":"월요일 발표","evidence":"발표는 월요일로 확정했다."}],
                  "actions":[{"text":"설문 작성","evidence":"설문을 작성한다."}]}
                 """);
@@ -96,7 +96,7 @@ class MeetingOutcomeServiceTest {
     }
     @Test void providerFailureDoesNotExposeInternalMessage() {
         role("MEMBER"); notes(notes);
-        when(ai.rawCall(anyString(), anyInt())).thenThrow(new IllegalStateException("private provider detail"));
+        when(ai.rawCall(any(), anyString(), anyInt())).thenThrow(new IllegalStateException("private provider detail"));
         var ex = assertThrows(ResponseStatusException.class, () -> service.extract(project.getId(), meetingId, user));
         assertEquals(503, ex.getStatusCode().value());
         assertFalse(ex.getReason().contains("private provider detail"));
