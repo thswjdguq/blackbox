@@ -15,6 +15,7 @@
 - [주요 기능](#주요-기능)
 - [시스템 아키텍처](#시스템-아키텍처)
 - [배포](#배포)
+- [배포 구조 확장안](#배포-구조-확장안)
 - [데이터 모델](#데이터-모델)
 - [유즈케이스](#유즈케이스)
 - [기술 스택](#기술-스택)
@@ -87,6 +88,36 @@ main에 병합하면 GitHub Actions가 검사 후 이미지를 GHCR에 올리고
 ![자동 배포 절차(UML 활동)](docs/images/deployment-pipeline.png)
 
 절차와 명령은 [`docs/deploy-aws.md`](docs/deploy-aws.md)에 있다.
+
+## 배포 구조 확장안
+
+사용자가 늘어날 때 배포 구조를 바꾸는 순서를 정리한 설계안이다. 1-4단계는 구현하지 않았으며, 지금 운영하는 구조는 위 [배포](#배포)의 그림이다.
+
+지금은 서버 한 대가 멈추면 서비스 전체가 멈춘다. 업로드 파일이 서버의 볼륨에 있고 예약 작업이 API와 같은 프로세스에서 실행되어, 서버 수만 늘려서는 해결되지 않는다. 그래서 애플리케이션을 먼저 바꾸고 인프라를 옮긴다.
+
+| 단계 | 바꾸는 것 | 결과 |
+| --- | --- | --- |
+| 1. 애플리케이션 준비 | 업로드 파일을 S3로 이전, backend를 api와 worker로 분리, DB 마이그레이션을 별도 작업으로 분리 | EC2 한 대를 유지하면서 API 서버를 여러 개로 늘릴 수 있는 상태 |
+| 2. 관리형 데이터 서비스 | DB를 Amazon RDS로, 메일을 Amazon SES로, 비밀값을 Secrets Manager로 이전 | DB 장애 조치와 특정 시점 복구 |
+| 3. Amazon ECS | Fargate 태스크로 실행, nginx 대신 ALB와 CloudFront 사용, 프론트엔드를 정적 파일로 빌드(동적 경로 처리 변경 필요) | API 서버 다중 배치와 자동 확장 |
+| 4. Amazon EKS | Kubernetes로 이전, Argo CD로 배포 | 서비스가 커지거나 운영 인력이 생겼을 때의 선택지 |
+
+<details>
+<summary>단계별 배포 그림 네 장</summary>
+
+**1단계. 애플리케이션 준비**
+![확장안 1단계 애플리케이션 준비(UML 배포)](docs/images/deployment-plan-1-app.png)
+
+**2단계. 관리형 데이터 서비스**
+![확장안 2단계 관리형 데이터 서비스(UML 배포)](docs/images/deployment-plan-2-managed-data.png)
+
+**3단계. Amazon ECS**
+![확장안 3단계 Amazon ECS(UML 배포)](docs/images/deployment-plan-3-ecs.png)
+
+**4단계. Amazon EKS**
+![확장안 4단계 Amazon EKS(UML 배포)](docs/images/deployment-plan-4-eks.png)
+
+</details>
 
 ## 데이터 모델
 
