@@ -79,7 +79,7 @@ AI 도우미의 실행 순서이다. 모델은 조회 도구 7개로 필요한 �
 
 ## 배포
 
-Amazon EC2 한 대의 Docker Engine에서 컨테이너 4개(nginx, frontend, backend, db)을 운영한다. DB 덤프와 업로드 파일은 1시간마다 Amazon S3에 백업한다(14일 보관).
+Amazon EC2 한 대의 Docker Engine에서 컨테이너 4개(nginx, frontend, backend, db)을 운영한다. 새 이미지로 교체하기 직전에 DB를 백업하여 서버에 최근 10개를 보관한다. DB 덤프와 업로드 파일을 1시간마다 Amazon S3에 백업하는 스크립트와 타이머는 작성하였으나 운영 서버에는 아직 적용하지 않았다. 아래 그림의 Amazon S3와 `ec2-backup-s3.sh`는 적용한 후의 구성이다.
 
 ![배포 아키텍처(UML 배포)](docs/images/deployment.png)
 
@@ -181,7 +181,7 @@ main에 병합하면 GitHub Actions가 검사 후 이미지를 GHCR에 푸시하
 | 백엔드 | Java 25, Spring Boot 4.1, Spring Security(JWT), Spring Data JPA, Flyway |
 | AI | Spring AI 2.0(Tool Calling), Amazon Bedrock(Claude Haiku 4.5) |
 | DB | PostgreSQL 16 |
-| 운영 | Amazon EC2, Docker Compose, nginx, GitHub Actions, GHCR, Amazon S3(백업) |
+| 운영 | Amazon EC2, Docker Compose, nginx, GitHub Actions, GHCR |
 | 외부 연동 | Google Calendar API(OAuth 2.0), Gmail SMTP |
 
 ## 빠른 시작
